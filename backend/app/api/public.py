@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse, Response
 
 from app.api.deps import get_services
@@ -14,7 +14,6 @@ router = APIRouter(prefix="/api")
 def submit_query(
     body: QuerySubmitIn,
     request: Request,
-    background: BackgroundTasks,
 ):
     request.app.state.rate_limiter.check(request.client.host if request.client else "unknown")
     if body.website:  # honeypot tripped
@@ -39,7 +38,6 @@ def submit_query(
         category=body.category or "general",
         channel="web_form",
     )
-    background.add_task(workflow.process_query_triage, res.query_id)
     return {"ticket_number": res.ticket_number, "status": "received"}
 
 
@@ -47,7 +45,6 @@ def submit_query(
 def submit_lead(
     body: LeadSubmitIn,
     request: Request,
-    background: BackgroundTasks,
 ):
     request.app.state.rate_limiter.check(request.client.host if request.client else "unknown")
     if body.website:  # honeypot tripped
@@ -78,7 +75,6 @@ def submit_lead(
         utm_medium=body.utm_medium,
         utm_campaign=body.utm_campaign,
     )
-    background.add_task(workflow.process_lead_scoring, res.lead_id)
     return {"lead_number": res.lead_number, "status": "received"}
 
 
@@ -98,7 +94,6 @@ def _build_redirect(ret_url: str, lead_number: str) -> RedirectResponse:
 @router.post("/public/web-to-lead")
 async def web_to_lead(
     request: Request,
-    background: BackgroundTasks,
 ):
     """-compatible Web-to-Lead endpoint.
     Accepts application/x-www-form-urlencoded, multipart/form-data, and JSON.
@@ -173,8 +168,6 @@ async def web_to_lead(
         utm_medium=utm_medium,
         utm_campaign=utm_campaign,
     )
-    background.add_task(workflow.process_lead_scoring, res.lead_id)
-
     if _is_safe_redirect_url(ret_url):
         return _build_redirect(str(ret_url), res.lead_number)
 
@@ -208,7 +201,6 @@ def get_public_form(slug: str, sv: Services = Depends(get_services)):
 async def submit_public_form(
     slug: str,
     request: Request,
-    background: BackgroundTasks,
     sv: Services = Depends(get_services),
 ):
     request.app.state.rate_limiter.check(request.client.host if request.client else "unknown")
@@ -275,8 +267,6 @@ async def submit_public_form(
         utm_medium=str(data.get("utm_medium") or form.utm_medium or "") or None,
         utm_campaign=str(data.get("utm_campaign") or form.utm_campaign or "") or None,
     )
-    background.add_task(workflow.process_lead_scoring, res.lead_id)
-
     if not is_json_req and _is_safe_redirect_url(ret_url):
         return _build_redirect(str(ret_url), res.lead_number)
 

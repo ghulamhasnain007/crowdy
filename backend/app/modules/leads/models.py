@@ -35,6 +35,12 @@ class Lead(Base):
     ai_score: Mapped[int] = mapped_column(Integer, default=50)
     score_grade: Mapped[str] = mapped_column(String(16), default="warm")  # hot, warm, cold
     score_rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_score_status: Mapped[str] = mapped_column(String(16), default="pending")
+    suggested_stage: Mapped[str | None] = mapped_column(String(48), nullable=True)
+    score_reviewed_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
+    score_reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id"), nullable=True
+    )
 
     estimated_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(8), default="USD")

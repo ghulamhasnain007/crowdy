@@ -1,5 +1,9 @@
 import json
+import logging
 
+from pydantic import ValidationError
+
+from app.errors import AIProviderUnavailable, AIResponseInvalid
 from app.modules.ai.prompts import (
     LEAD_SCORE_PROMPT,
     REPLY_DRAFT_PROMPT,
@@ -7,7 +11,8 @@ from app.modules.ai.prompts import (
     TRIAGE_PROMPT,
 )
 from app.modules.ai.types import LeadScoreResult, QueryTriageResult
-from app.shared.enums import LeadScoreGrade, LeadStage, QueryCategory, QueryPriority, Sentiment
+
+logger = logging.getLogger(__name__)
 
 
 class GeminiAIEngine:
@@ -20,6 +25,39 @@ class GeminiAIEngine:
         self._client = genai.Client(api_key=api_key)
         self._model = model
 
+    def _generate_text(self, prompt: str, *, json_mode: bool = False) -> str:
+        from google.genai import types
+
+        config = (
+            types.GenerateContentConfig(
+                temperature=0,
+                response_mime_type="application/json",
+            )
+            if json_mode
+            else None
+        )
+        try:
+            response = self._client.models.generate_content(
+                model=self._model,
+                contents=[prompt],
+                config=config,
+            )
+        except Exception as exc:
+            logger.error("Gemini request failed (%s)", type(exc).__name__)
+            raise AIProviderUnavailable("The AI service is temporarily unavailable") from exc
+        if not response.text:
+            raise AIResponseInvalid("The AI service returned an empty response")
+        return response.text.strip()
+
+    @staticmethod
+    def _parse_json(text: str, result_type):
+        try:
+            data = json.loads(text)
+            return result_type.model_validate(data)
+        except (json.JSONDecodeError, TypeError, ValidationError) as exc:
+            logger.warning("Gemini returned an invalid structured response (%s)", type(exc).__name__)
+            raise AIResponseInvalid("The AI service returned an invalid response") from exc
+
     def triage_query(
         self,
         subject: str,
@@ -27,41 +65,13 @@ class GeminiAIEngine:
         sender_name: str,
         knowledge_base: str,
     ) -> QueryTriageResult:
-        from google.genai import types
-
         prompt = TRIAGE_PROMPT.format(
             knowledge_base=knowledge_base or "General business guidelines.",
             subject=subject,
             customer_name=sender_name,
             message=message,
         )
-        try:
-            resp = self._client.models.generate_content(
-                model=self._model,
-                contents=[prompt],
-                config=types.GenerateContentConfig(temperature=0, response_mime_type="application/json"),
-            )
-            data = json.loads(resp.text)
-            return QueryTriageResult(
-                category=data.get("category", QueryCategory.GENERAL),
-                priority=data.get("priority", QueryPriority.MEDIUM),
-                sentiment=data.get("sentiment", Sentiment.NEUTRAL),
-                summary=data.get("summary", subject),
-                detected_intent=data.get("detected_intent", "Customer inquiry"),
-                suggested_reply=data.get("suggested_reply", ""),
-                suggested_tags=data.get("suggested_tags", []),
-            )
-        except Exception:
-            # Fallback gracefully if external AI has connection issues
-            return QueryTriageResult(
-                category=QueryCategory.GENERAL,
-                priority=QueryPriority.MEDIUM,
-                sentiment=Sentiment.NEUTRAL,
-                summary=subject,
-                detected_intent="Customer inquiry",
-                suggested_reply=f"Hello {sender_name}, thank you for contacting us regarding '{subject}'. We will assist you shortly.",
-                suggested_tags=["general"],
-            )
+        return self._parse_json(self._generate_text(prompt, json_mode=True), QueryTriageResult)
 
     def generate_reply_draft(
         self,
@@ -81,14 +91,7 @@ class GeminiAIEngine:
             customer_name=customer_name,
             subject=subject,
         )
-        try:
-            resp = self._client.models.generate_content(
-                model=self._model,
-                contents=[prompt],
-            )
-            return resp.text.strip()
-        except Exception as exc:
-            return f"Hello {customer_name},\n\nThank you for reaching out regarding '{subject}'. Our team is reviewing the details and will follow up with you shortly."
+        return self._generate_text(prompt)
 
     def score_lead(
         self,
@@ -98,41 +101,19 @@ class GeminiAIEngine:
         estimated_value: str | None,
         contact_info: dict,
     ) -> LeadScoreResult:
-        from google.genai import types
-
+        untrusted_notes = notes or "None provided"
         prompt = LEAD_SCORE_PROMPT.format(
             title=title,
             source=source,
             estimated_value=estimated_value or "Not specified",
-            notes=notes or "None provided",
+            notes=untrusted_notes,
             name=f"{contact_info.get('first_name', '')} {contact_info.get('last_name', '')}".strip(),
             email=contact_info.get("email", ""),
             phone=contact_info.get("phone", ""),
             company=contact_info.get("company_name", "None"),
             job_title=contact_info.get("job_title", "None"),
         )
-        try:
-            resp = self._client.models.generate_content(
-                model=self._model,
-                contents=[prompt],
-                config=types.GenerateContentConfig(temperature=0, response_mime_type="application/json"),
-            )
-            data = json.loads(resp.text)
-            return LeadScoreResult(
-                score=int(data.get("score", 50)),
-                score_grade=data.get("score_grade", LeadScoreGrade.WARM),
-                rationale=data.get("rationale", "Standard evaluation"),
-                suggested_stage=data.get("suggested_stage", LeadStage.CONTACTED),
-                next_best_action=data.get("next_best_action", "Reach out via email or phone."),
-            )
-        except Exception:
-            return LeadScoreResult(
-                score=60,
-                score_grade=LeadScoreGrade.WARM,
-                rationale="Lead created via inbound form.",
-                suggested_stage=LeadStage.NEW,
-                next_best_action="Follow up with the customer.",
-            )
+        return self._parse_json(self._generate_text(prompt, json_mode=True), LeadScoreResult)
 
     def summarize_thread(self, messages: list[dict]) -> str:
         history_lines = [
@@ -141,11 +122,4 @@ class GeminiAIEngine:
         ]
         history = "\n".join(history_lines)
         prompt = SUMMARIZE_PROMPT.format(conversation_history=history)
-        try:
-            resp = self._client.models.generate_content(
-                model=self._model,
-                contents=[prompt],
-            )
-            return resp.text.strip()
-        except Exception:
-            return "• Active customer conversation thread."
+        return self._generate_text(prompt)

@@ -10,7 +10,7 @@ class SmtpEmail:
     def send(self, to: str, subject: str, body: str) -> str:
         message = EmailMessage()
         message["From"], message["To"], message["Subject"] = self.sender, to, subject
-        message["Message-ID"] = f"<{uuid.uuid4()}@lead-estimate>"
+        message["Message-ID"] = f"<{uuid.uuid4()}@leadcrm>"
         message.set_content(body)
         with smtplib.SMTP(self.host, self.port, timeout=20) as server:
             server.starttls()

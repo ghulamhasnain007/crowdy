@@ -18,6 +18,7 @@ from app.api.schemas import (
     LeadAssignIn,
     LeadConvertIn,
     LeadOut,
+    LeadScoreReviewIn,
     LeadStageIn,
     LoginIn,
     MessageOut,
@@ -297,11 +298,24 @@ def rescore_lead(
     _: UserView = Depends(current_user),
 ):
     workflow: CRMWorkflow = request.app.state.workflow
-    workflow.process_lead_scoring(lead_id)
-    with request.app.state.session_factory() as session:
-        sv = Services(session, request.app.state.adapters, request.app.state.config)
-        lead = sv.leads.get(lead_id)
-        return LeadOut.model_validate(lead)
+    lead = workflow.queue_lead_scoring(lead_id)
+    return LeadOut.model_validate(lead)
+
+
+@router.post("/admin/leads/{lead_id}/review-score")
+def review_lead_score(
+    lead_id: uuid.UUID,
+    body: LeadScoreReviewIn,
+    request: Request,
+    user: UserView = Depends(current_user),
+):
+    workflow: CRMWorkflow = request.app.state.workflow
+    lead = workflow.review_lead_score(
+        lead_id,
+        user.id,
+        apply_suggested_stage=body.apply_suggested_stage,
+    )
+    return LeadOut.model_validate(lead)
 
 
 @router.post("/admin/leads/{lead_id}/convert")

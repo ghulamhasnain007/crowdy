@@ -1,3 +1,4 @@
+import logging
 import time
 import uuid
 from dataclasses import dataclass
@@ -11,6 +12,7 @@ from app.errors import ValidationFailed
 from app.modules.contacts.service import ContactView
 from app.modules.deals.service import DealView
 from app.modules.leads.service import LeadView
+from app.modules.jobs.service import BackgroundJobView
 from app.modules.queries.service import MessageView, QueryView
 from app.shared.db_types import utcnow
 from app.shared.enums import (
@@ -21,6 +23,8 @@ from app.shared.enums import (
     QueryPriority,
     QueryStatus,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -43,6 +47,21 @@ class CRMWorkflow:
 
     def _services(self, session: Session) -> Services:
         return Services(session, self.adapters, self.cfg)
+
+    def _enqueue_job(self, sv: Services, kind: str, payload: dict) -> None:
+        sv.jobs.enqueue(
+            kind,
+            payload,
+            max_attempts=max(1, self.cfg.max_retries + 1),
+        )
+
+    def _enqueue_notification(self, sv: Services, notification_id: uuid.UUID | None) -> None:
+        if notification_id:
+            self._enqueue_job(
+                sv,
+                "notification_delivery",
+                {"notification_id": str(notification_id)},
+            )
 
     # =========================================================================
     # Queries & Ticketing Workflow
@@ -89,10 +108,7 @@ class CRMWorkflow:
                 email=email,
                 detail=f"Ticket {query.ticket_number}: {subject}",
             )
-            sv.commit()
-
-            # Send immediate acknowledgement to customer
-            sv.notifications.send_query_confirmation(
+            notification_id = sv.notifications.queue_query_confirmation(
                 query_id=query.id,
                 ticket_number=query.ticket_number,
                 subject=query.subject,
@@ -101,6 +117,15 @@ class CRMWorkflow:
                 email=contact.email,
                 phone=contact.phone,
             )
+            self._enqueue_notification(sv, notification_id)
+            if settings.ai_auto_triage:
+                self._enqueue_job(
+                    sv,
+                    "query_triage",
+                    {"query_id": str(query.id)},
+                )
+            else:
+                sv.queries.set_ai_triage_status(query.id, "disabled")
             sv.commit()
             return QuerySubmissionResult(
                 ticket_number=query.ticket_number,
@@ -117,6 +142,10 @@ class CRMWorkflow:
             messages = sv.queries.list_messages(query_id)
             initial_msg = messages[0].body if messages else query.subject
             settings = sv.settings.snapshot()
+            if not settings.ai_auto_triage:
+                sv.queries.set_ai_triage_status(query_id, "disabled")
+                sv.commit()
+                return
 
             triage = sv.ai.triage_query(
                 subject=query.subject,
@@ -168,7 +197,7 @@ class CRMWorkflow:
                 is_internal_note=is_internal_note,
             )
             if not is_internal_note:
-                sv.notifications.send_query_reply(
+                notification_id = sv.notifications.queue_query_reply(
                     query_id=query_id,
                     ticket_number=query.ticket_number,
                     subject=query.subject,
@@ -178,12 +207,13 @@ class CRMWorkflow:
                     email=contact.email,
                     phone=contact.phone,
                 )
+                self._enqueue_notification(sv, notification_id)
                 sv.activities.log(
                     contact_id=contact.id,
                     query_id=query.id,
                     author_user_id=agent_id,
                     type=ActivityType.EMAIL,
-                    summary=f"Reply sent for Ticket {query.ticket_number}",
+                    summary=f"Reply queued for Ticket {query.ticket_number}",
                     detail=body[:500],
                 )
             else:
@@ -317,10 +347,8 @@ class CRMWorkflow:
                 email=email,
                 detail=f"Lead {lead.lead_number}: {title}",
             )
-            sv.commit()
-
             settings = sv.settings.snapshot()
-            sv.notifications.send_lead_confirmation(
+            notification_id = sv.notifications.queue_lead_confirmation(
                 lead_id=lead.id,
                 lead_number=lead.lead_number,
                 title=lead.title,
@@ -328,6 +356,12 @@ class CRMWorkflow:
                 company_name=settings.company_name,
                 email=contact.email,
                 phone=contact.phone,
+            )
+            self._enqueue_notification(sv, notification_id)
+            self._enqueue_job(
+                sv,
+                "lead_scoring",
+                {"lead_id": str(lead.id)},
             )
             sv.commit()
             return LeadSubmissionResult(
@@ -358,11 +392,21 @@ class CRMWorkflow:
                 },
             )
 
+            suggested_stage = score_res.suggested_stage.value
+            if not sv.pipelines.stage_exists(lead.pipeline_id, suggested_stage):
+                logger.warning(
+                    "AI suggested a stage not present in the lead pipeline: lead_id=%s stage=%s",
+                    lead_id,
+                    suggested_stage,
+                )
+                suggested_stage = None
+
             sv.leads.record_ai_score(
                 lead_id=lead_id,
                 score=score_res.score,
-                score_grade=score_res.score_grade,
+                score_grade=str(score_res.score_grade),
                 rationale=score_res.rationale,
+                suggested_stage=suggested_stage,
             )
             sv.activities.log(
                 contact_id=contact.id,
@@ -379,6 +423,156 @@ class CRMWorkflow:
                 detail=f"Score: {score_res.score}, Grade: {score_res.score_grade}",
             )
             sv.commit()
+
+    def queue_lead_scoring(self, lead_id: uuid.UUID) -> LeadView:
+        with self.session_factory() as session:
+            sv = self._services(session)
+            lead = sv.leads.set_ai_score_status(lead_id, "pending")
+            self._enqueue_job(sv, "lead_scoring", {"lead_id": str(lead_id)})
+            sv.commit()
+            return lead
+
+    def review_lead_score(
+        self,
+        lead_id: uuid.UUID,
+        reviewer_id: uuid.UUID,
+        apply_suggested_stage: bool = False,
+    ) -> LeadView:
+        with self.session_factory() as session:
+            sv = self._services(session)
+            lead = sv.leads.get(lead_id)
+            if apply_suggested_stage and (
+                not lead.suggested_stage
+                or not sv.pipelines.stage_exists(lead.pipeline_id, lead.suggested_stage)
+            ):
+                raise ValidationFailed("The suggested stage is no longer available")
+            reviewed = sv.leads.review_ai_score(
+                lead_id,
+                reviewer_id,
+                apply_suggested_stage=apply_suggested_stage,
+            )
+            if apply_suggested_stage:
+                sv.activities.log(
+                    contact_id=lead.contact_id,
+                    lead_id=lead.id,
+                    author_user_id=reviewer_id,
+                    type=ActivityType.STATUS_CHANGE,
+                    summary=f"AI suggested stage applied: {reviewed.stage_label}",
+                    detail="A staff member reviewed and applied the suggested lead stage.",
+                )
+            sv.commit()
+            return reviewed
+
+    def process_pending_jobs(self, limit: int = 10) -> int:
+        stale_before = utcnow() - timedelta(minutes=self.cfg.stale_processing_minutes)
+        with self.session_factory() as session:
+            sv = self._services(session)
+            exhausted = sv.jobs.recover_stale(stale_before)
+            sv.commit()
+        for job in exhausted:
+            self._mark_job_failed(job, "Worker stopped before completing the job")
+
+        with self.session_factory() as session:
+            sv = self._services(session)
+            jobs = sv.jobs.claim_ready(limit)
+            sv.commit()
+
+        for job in jobs:
+            try:
+                self._run_job(job)
+            except Exception as exc:
+                logger.error(
+                    "Background job failed: id=%s kind=%s error=%s",
+                    job.id,
+                    job.kind,
+                    type(exc).__name__,
+                )
+                retry_at = utcnow() + timedelta(seconds=self._retry_delay_seconds(job))
+                error = type(exc).__name__
+                with self.session_factory() as session:
+                    sv = self._services(session)
+                    will_retry = sv.jobs.record_failure(job.id, error, retry_at)
+                    if not will_retry:
+                        self._mark_job_failed_in_session(sv, job, error)
+                    sv.commit()
+            else:
+                with self.session_factory() as session:
+                    sv = self._services(session)
+                    sv.jobs.mark_succeeded(job.id)
+                    sv.commit()
+        return len(jobs)
+
+    def _run_job(self, job: BackgroundJobView) -> None:
+        if job.kind == "query_triage":
+            self.process_query_triage(uuid.UUID(job.payload["query_id"]))
+        elif job.kind == "lead_scoring":
+            self.process_lead_scoring(uuid.UUID(job.payload["lead_id"]))
+        elif job.kind == "notification_delivery":
+            with self.session_factory() as session:
+                sv = self._services(session)
+                sv.notifications.deliver(uuid.UUID(job.payload["notification_id"]))
+                sv.commit()
+        else:
+            raise ValueError(f"Unknown background job kind: {job.kind}")
+
+    def _retry_delay_seconds(self, job: BackgroundJobView) -> float:
+        if job.kind == "notification_delivery":
+            delays = tuple(
+                float(value.strip())
+                for value in self.cfg.notify_retry_delays.split(",")
+                if value.strip()
+            )
+            if delays and job.attempts <= len(delays):
+                return max(0, delays[job.attempts - 1])
+        base = max(
+            self.cfg.retry_backoff_seconds,
+            self.cfg.retry_interval_minutes * 60,
+        )
+        return min(base * (2 ** max(0, job.attempts - 1)), 3600)
+
+    def _mark_job_failed(self, job: BackgroundJobView, error: str) -> None:
+        with self.session_factory() as session:
+            sv = self._services(session)
+            self._mark_job_failed_in_session(sv, job, error)
+            sv.commit()
+
+    def _mark_job_failed_in_session(
+        self,
+        sv: Services,
+        job: BackgroundJobView,
+        error: str,
+    ) -> None:
+        if job.kind == "query_triage":
+            query_id = uuid.UUID(job.payload["query_id"])
+            query = sv.queries.get(query_id)
+            if query.ai_triage_status == "completed":
+                return
+            contact = sv.contacts.get(query.contact_id)
+            sv.queries.set_ai_triage_status(query_id, "failed")
+            sv.audit.record(
+                event_type="query_ai_triage_failed",
+                outcome="error",
+                email=contact.email,
+                error_text=error,
+            )
+        elif job.kind == "lead_scoring":
+            lead_id = uuid.UUID(job.payload["lead_id"])
+            lead = sv.leads.get(lead_id)
+            if lead.ai_score_status == "completed":
+                return
+            contact = sv.contacts.get(lead.contact_id)
+            sv.leads.set_ai_score_status(lead_id, "failed")
+            sv.audit.record(
+                event_type="lead_ai_scoring_failed",
+                outcome="error",
+                email=contact.email,
+                error_text=error,
+            )
+        elif job.kind == "notification_delivery":
+            sv.notifications.mark_failed(
+                uuid.UUID(job.payload["notification_id"]),
+                error,
+            )
 
     def convert_lead_to_deal(
         self,

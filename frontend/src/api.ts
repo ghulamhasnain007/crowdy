@@ -147,6 +147,8 @@ export const api = {
   updateLeadStage: (id: string, stage: string, pipeline_id?: string) =>
     request<LeadItem>(`/admin/leads/${id}/stage`, json("PATCH", { stage, pipeline_id })),
   rescoreLead: (id: string) => request<LeadItem>(`/admin/leads/${id}/rescore`, json("POST", {})),
+  reviewLeadScore: (id: string, apply_suggested_stage = false) =>
+    request<LeadItem>(`/admin/leads/${id}/review-score`, json("POST", { apply_suggested_stage })),
   convertLead: (id: string, data: { deal_title: string; amount?: number; currency?: string }) =>
     request<DealItem>(`/admin/leads/${id}/convert`, json("POST", data)),
 

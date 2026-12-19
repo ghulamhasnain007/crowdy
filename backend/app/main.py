@@ -11,7 +11,7 @@ from app.api import admin, public
 from app.api.ratelimit import RateLimiter
 from app.config import Config, get_config
 from app.container import Adapters, Services, build_adapters
-from app.db import Base, make_engine, make_session_factory
+from app.db import make_engine, make_session_factory
 from app.errors import DomainError
 from app.workflow.crm_workflow import CRMWorkflow
 
@@ -28,27 +28,6 @@ def create_app(config: Config | None = None, adapters: Adapters | None = None, s
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        if cfg.auto_create_tables:
-            from sqlalchemy import inspect, text
-
-            bind = session_factory.kw["bind"]
-            Base.metadata.create_all(bind)
-            inspector = inspect(bind)
-            if inspector.has_table("leads"):
-                cols = {c["name"] for c in inspector.get_columns("leads")}
-                with bind.begin() as conn:
-                    if "form_id" not in cols:
-                        conn.execute(text("ALTER TABLE leads ADD COLUMN form_id UUID"))
-                        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_form_id ON leads (form_id)"))
-                    if "pipeline_id" not in cols:
-                        conn.execute(text("ALTER TABLE leads ADD COLUMN pipeline_id UUID"))
-                        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_pipeline_id ON leads (pipeline_id)"))
-            if inspector.has_table("deals"):
-                cols = {c["name"] for c in inspector.get_columns("deals")}
-                if "pipeline_id" not in cols:
-                    with bind.begin() as conn:
-                        conn.execute(text("ALTER TABLE deals ADD COLUMN pipeline_id UUID"))
-                        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_deals_pipeline_id ON deals (pipeline_id)"))
         with session_factory() as session:
             sv = Services(session, adapters, cfg)
             sv.settings.seed_defaults()

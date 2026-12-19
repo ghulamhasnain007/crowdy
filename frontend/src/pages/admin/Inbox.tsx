@@ -53,8 +53,8 @@ export default function Inbox() {
     api.query(selectedId)
       .then((d) => {
         setDetail(d);
-        if (d.query.ai_suggested_reply && !replyText) {
-          // Pre-populate if empty
+        if (d.query.ai_suggested_reply && !replyText && !isInternalNote) {
+          setReplyText(d.query.ai_suggested_reply);
         }
       })
       .catch((err) => setError((err as ApiError).message))
@@ -240,6 +240,17 @@ export default function Inbox() {
                   </select>
                 </div>
               </div>
+
+              {detail.query.ai_triage_status === "pending" && (
+                <div className="notice" role="status" style={{ marginBottom: "1rem" }}>
+                  Automatic sorting is in progress.
+                </div>
+              )}
+              {detail.query.ai_triage_status === "failed" && (
+                <div className="notice bad" role="alert" style={{ marginBottom: "1rem" }}>
+                  Automatic sorting could not be completed. You can continue handling this inquiry manually.
+                </div>
+              )}
 
               {/* AI Triage Banner */}
               {detail.query.ai_metadata && (

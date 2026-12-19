@@ -24,3 +24,11 @@ class Unauthorized(DomainError):
 
 class Forbidden(DomainError):
     status_code = 403
+
+
+class AIProviderUnavailable(DomainError):
+    status_code = 503
+
+
+class AIResponseInvalid(DomainError):
+    status_code = 502

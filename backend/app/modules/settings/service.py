@@ -13,7 +13,7 @@ SPEC: dict[str, tuple[str, str, str]] = {
     "support_email": ("str", "support@example.com", "Support team email address"),
     "sales_email": ("str", "sales@example.com", "Sales team email address"),
     "sla_response_hours": ("int", "4", "Target hours for first reply to customer inquiries"),
-    "ai_auto_triage": ("str", "true", "Automatically sort and summarize incoming customer inquiries"),
+    "ai_auto_triage": ("bool", "true", "Automatically sort and summarize incoming customer inquiries"),
     "knowledge_base": (
         "str",
         "We are an enterprise software and consulting firm. Our office hours are Monday to Friday 9am-6pm. Enterprise pricing is tailored with volume discounts available for 50+ users. Priority support is included with all commercial plans.",
@@ -37,7 +37,10 @@ class SettingsSnapshot:
     reviewer_whatsapp: str
 
     def to_dict(self) -> dict:
-        return {k: str(v) for k, v in asdict(self).items()}
+        return {
+            k: str(v).lower() if isinstance(v, bool) else str(v)
+            for k, v in asdict(self).items()
+        }
 
 
 def _parse(key: str, raw: str):
@@ -54,7 +57,16 @@ def _parse(key: str, raw: str):
             if not value.is_finite() or value < 0:
                 raise ValueError
             return value
+        if kind == "bool":
+            lowered = raw.lower()
+            if lowered in ("true", "1", "yes"):
+                return True
+            if lowered in ("false", "0", "no"):
+                return False
+            raise ValueError
     except (InvalidOperation, ValueError):
+        if kind == "bool":
+            raise ValidationFailed(f"{key} must be true or false")
         raise ValidationFailed(f"{key} must be a non-negative {'whole number' if kind == 'int' else 'number'}")
     return raw
 
@@ -82,7 +94,7 @@ class SettingsService:
             support_email=vals["support_email"],
             sales_email=vals["sales_email"],
             sla_response_hours=int(vals["sla_response_hours"]),
-            ai_auto_triage=str(vals["ai_auto_triage"]).lower() in ("true", "1", "yes"),
+            ai_auto_triage=bool(vals["ai_auto_triage"]),
             knowledge_base=vals["knowledge_base"],
             reviewer_email=vals["reviewer_email"],
             reviewer_whatsapp=vals["reviewer_whatsapp"],
@@ -102,9 +114,14 @@ class SettingsService:
         for key, value in changes.items():
             parsed = _parse(key, value)
             row = self.session.get(Setting, key)
+            normalized = (
+                str(parsed).lower()
+                if isinstance(parsed, bool)
+                else str(parsed).strip()
+            )
             if row:
-                row.value = str(parsed).strip()
+                row.value = normalized
             else:
-                self.session.add(Setting(key=key, value=str(parsed).strip()))
+                self.session.add(Setting(key=key, value=normalized))
         self.session.flush()
         return self.snapshot()

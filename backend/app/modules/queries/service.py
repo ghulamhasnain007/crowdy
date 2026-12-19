@@ -16,6 +16,7 @@ from app.shared.enums import (
     QueryCategory,
     QueryPriority,
     QueryStatus,
+    Sentiment,
     label,
 )
 
@@ -60,6 +61,7 @@ class QueryView:
     status_label: str
     channel: str
     sentiment: str | None
+    ai_triage_status: str
     ai_metadata: dict | None
     ai_suggested_reply: str | None
     first_response_at: datetime | None
@@ -84,6 +86,7 @@ class QueryView:
             status_label=label(QUERY_STATUS_LABELS, q.status, "New"),
             channel=q.channel,
             sentiment=q.sentiment,
+            ai_triage_status=q.ai_triage_status,
             ai_metadata=q.ai_metadata,
             ai_suggested_reply=q.ai_suggested_reply,
             first_response_at=q.first_response_at,
@@ -262,11 +265,26 @@ class QueriesService:
         row = self.session.get(Query, to_uuid(query_id))
         if not row:
             raise NotFound("Query not found")
-        row.category = category
-        row.priority = priority
-        row.sentiment = sentiment
+        try:
+            row.category = QueryCategory(category).value
+            row.priority = QueryPriority(priority).value
+            row.sentiment = sentiment if sentiment is None else str(Sentiment(sentiment))
+        except (TypeError, ValueError) as exc:
+            raise ValidationFailed("AI triage returned an unsupported category or priority") from exc
         row.ai_metadata = ai_metadata
         row.ai_suggested_reply = suggested_reply
+        row.ai_triage_status = "completed"
+        row.updated_at = utcnow()
+        self.session.flush()
+        return QueryView.from_model(row)
+
+    def set_ai_triage_status(self, query_id: uuid.UUID | str, status: str) -> QueryView:
+        if status not in {"pending", "completed", "failed", "legacy", "disabled"}:
+            raise ValidationFailed("Invalid AI triage status")
+        row = self.session.get(Query, to_uuid(query_id))
+        if not row:
+            raise NotFound("Query not found")
+        row.ai_triage_status = status
         row.updated_at = utcnow()
         self.session.flush()
         return QueryView.from_model(row)

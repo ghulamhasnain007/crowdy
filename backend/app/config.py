@@ -1,5 +1,7 @@
+import math
 from functools import lru_cache
 
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,8 +10,7 @@ class Config(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = "sqlite:///./dev.db"
-    auto_create_tables: bool = True  # auto-initializes tables on cloud startup if not present
+    database_url: str = "postgresql+psycopg://localhost/leadcrm"
     cors_origins: str = "http://localhost:5173,http://localhost:3000"
     public_app_url: str = "http://localhost:5173"
 
@@ -18,8 +19,6 @@ class Config(BaseSettings):
     admin_email: str = ""
     admin_password: str = ""
 
-    # Webhook route for external form tools (e.g. Fillout). Disabled while the token is empty.
-    intake_webhook_token: str = ""
     public_rate_limit_per_minute: int = 10
     max_upload_mb: int = 25
 
@@ -42,11 +41,23 @@ class Config(BaseSettings):
     twilio_whatsapp_from: str = "+14155238886"  # Twilio sandbox number
 
     scheduler_enabled: bool = True
-    retry_interval_minutes: int = 2
-    max_retries: int = 3
-    retry_backoff_seconds: int = 60
-    stale_processing_minutes: int = 10
+    job_poll_interval_seconds: int = Field(default=2, gt=0)
+    retry_interval_minutes: int = Field(default=2, ge=0)
+    max_retries: int = Field(default=3, ge=0)
+    retry_backoff_seconds: int = Field(default=60, ge=0)
+    stale_processing_minutes: int = Field(default=10, gt=0)
     notify_retry_delays: str = "1,3,9"  # seconds between delivery attempts
+
+    @field_validator("notify_retry_delays")
+    @classmethod
+    def validate_notify_retry_delays(cls, value: str) -> str:
+        try:
+            delays = [float(item.strip()) for item in value.split(",") if item.strip()]
+        except ValueError as exc:
+            raise ValueError("notify_retry_delays must contain comma-separated numbers") from exc
+        if any(not math.isfinite(delay) or delay < 0 for delay in delays):
+            raise ValueError("notify_retry_delays must contain non-negative finite numbers")
+        return value
 
 
 @lru_cache

@@ -29,6 +29,7 @@ class Query(Base):
     sentiment: Mapped[str | None] = mapped_column(String(16), nullable=True)
     ai_metadata: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     ai_suggested_reply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_triage_status: Mapped[str] = mapped_column(String(16), default="pending")
 
     first_response_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)
     resolved_at: Mapped[datetime | None] = mapped_column(UtcDateTime, nullable=True)

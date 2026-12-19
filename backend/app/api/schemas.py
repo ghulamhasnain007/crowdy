@@ -87,6 +87,7 @@ class QueryOut(BaseModel):
     status_label: str
     channel: str
     sentiment: str | None
+    ai_triage_status: str
     ai_metadata: dict | None
     ai_suggested_reply: str | None
     first_response_at: datetime | None
@@ -123,6 +124,10 @@ class LeadStageIn(BaseModel):
     pipeline_id: uuid.UUID | None = None
 
 
+class LeadScoreReviewIn(BaseModel):
+    apply_suggested_stage: bool = False
+
+
 class LeadAssignIn(BaseModel):
     agent_id: uuid.UUID | None = None
 
@@ -153,6 +158,10 @@ class LeadOut(BaseModel):
     score_grade: str
     score_grade_label: str
     score_rationale: str | None
+    ai_score_status: str
+    suggested_stage: str | None
+    score_reviewed_at: datetime | None
+    score_reviewed_by: uuid.UUID | None
     estimated_value: float | None
     currency: str
     notes: str | None

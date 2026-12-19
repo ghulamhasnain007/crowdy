@@ -16,6 +16,7 @@ export interface QueryItem {
   status_label: string;
   channel: string;
   sentiment: string | null;
+  ai_triage_status: "pending" | "completed" | "failed" | "legacy" | "disabled";
   ai_metadata: { summary?: string; detected_intent?: string; suggested_tags?: string[] } | null;
   ai_suggested_reply: string | null;
   first_response_at: string | null;
@@ -54,6 +55,10 @@ export interface LeadItem {
   score_grade: LeadScoreGrade;
   score_grade_label: string;
   score_rationale: string | null;
+  ai_score_status: "pending" | "completed" | "failed" | "legacy";
+  suggested_stage: string | null;
+  score_reviewed_at: string | null;
+  score_reviewed_by: string | null;
   estimated_value: number | null;
   currency: string;
   notes: string | null;
@@ -117,7 +122,7 @@ export interface NotificationRow {
   channel: "email" | "whatsapp";
   kind: string;
   recipient: string;
-  status: "sent" | "failed" | "skipped";
+  status: "queued" | "sent" | "failed" | "skipped";
   sent_at: string | null;
   error_text: string | null;
 }
@@ -148,7 +153,7 @@ export interface Contact360 {
 export interface SettingItem {
   key: string;
   value: string;
-  type: "str" | "int" | "decimal";
+  type: "str" | "int" | "decimal" | "bool";
   description: string;
 }
 

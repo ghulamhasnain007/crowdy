@@ -7,7 +7,7 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.errors import NotFound
+from app.errors import NotFound, ValidationFailed
 from app.modules.leads.models import Lead
 from app.shared.db_types import to_uuid, utcnow
 from app.shared.enums import (
@@ -39,6 +39,10 @@ class LeadView:
     score_grade: str
     score_grade_label: str
     score_rationale: str | None
+    ai_score_status: str
+    suggested_stage: str | None
+    score_reviewed_at: datetime | None
+    score_reviewed_by: uuid.UUID | None
     estimated_value: Decimal | None
     currency: str
     notes: str | None
@@ -67,6 +71,10 @@ class LeadView:
             score_grade=lead.score_grade,
             score_grade_label=label(SCORE_GRADE_LABELS, lead.score_grade, "Grade B (Qualified)"),
             score_rationale=lead.score_rationale,
+            ai_score_status=lead.ai_score_status,
+            suggested_stage=lead.suggested_stage,
+            score_reviewed_at=lead.score_reviewed_at,
+            score_reviewed_by=lead.score_reviewed_by,
             estimated_value=lead.estimated_value,
             currency=lead.currency,
             notes=lead.notes,
@@ -152,7 +160,7 @@ class LeadsService:
         if pipeline_id:
             q = q.filter(Lead.pipeline_id == to_uuid(pipeline_id))
         if score_grade:
-            q = q.filter(Lead.score_grade == score_grade)
+            q = q.filter(Lead.ai_score_status == "completed", Lead.score_grade == score_grade)
         if contact_id:
             q = q.filter(Lead.contact_id == to_uuid(contact_id))
         if search:
@@ -199,13 +207,61 @@ class LeadsService:
         score: int,
         score_grade: str,
         rationale: str,
+        suggested_stage: str | None,
+    ) -> LeadView:
+        if not 0 <= score <= 100:
+            raise ValidationFailed("AI score must be between 0 and 100")
+        try:
+            grade = LeadScoreGrade(score_grade).value
+            stage = LeadStage(suggested_stage).value if suggested_stage else None
+        except ValueError as exc:
+            raise ValidationFailed("AI scoring returned an unsupported grade or stage") from exc
+        row = self.session.get(Lead, to_uuid(lead_id))
+        if not row:
+            raise NotFound("Lead not found")
+        row.ai_score = score
+        row.score_grade = grade
+        row.score_rationale = rationale
+        row.suggested_stage = stage
+        row.ai_score_status = "completed"
+        row.score_reviewed_at = None
+        row.score_reviewed_by = None
+        row.updated_at = utcnow()
+        self.session.flush()
+        return LeadView.from_model(row)
+
+    def set_ai_score_status(self, lead_id: uuid.UUID | str, status: str) -> LeadView:
+        if status not in {"pending", "completed", "failed", "legacy"}:
+            raise ValidationFailed("Invalid AI score status")
+        row = self.session.get(Lead, to_uuid(lead_id))
+        if not row:
+            raise NotFound("Lead not found")
+        row.ai_score_status = status
+        if status == "pending":
+            row.suggested_stage = None
+            row.score_reviewed_at = None
+            row.score_reviewed_by = None
+        row.updated_at = utcnow()
+        self.session.flush()
+        return LeadView.from_model(row)
+
+    def review_ai_score(
+        self,
+        lead_id: uuid.UUID | str,
+        reviewer_id: uuid.UUID | str,
+        apply_suggested_stage: bool = False,
     ) -> LeadView:
         row = self.session.get(Lead, to_uuid(lead_id))
         if not row:
             raise NotFound("Lead not found")
-        row.ai_score = max(0, min(100, score))
-        row.score_grade = score_grade
-        row.score_rationale = rationale
+        if row.ai_score_status != "completed":
+            raise ValidationFailed("Only a completed AI score can be reviewed")
+        if apply_suggested_stage:
+            if not row.suggested_stage:
+                raise ValidationFailed("There is no suggested stage to apply")
+            row.stage = row.suggested_stage
+        row.score_reviewed_at = utcnow()
+        row.score_reviewed_by = to_uuid(reviewer_id)
         row.updated_at = utcnow()
         self.session.flush()
         return LeadView.from_model(row)

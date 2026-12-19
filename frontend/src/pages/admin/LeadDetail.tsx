@@ -69,7 +69,20 @@ export default function LeadDetailPage() {
     setBusy(true);
     try {
       await api.rescoreLead(id);
-      setToast("AI Lead score updated");
+      setToast("Score refresh added to the work queue");
+      load();
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleReviewScore(applySuggestedStage: boolean) {
+    setBusy(true);
+    try {
+      await api.reviewLeadScore(id, applySuggestedStage);
+      setToast(applySuggestedStage ? "Suggested stage applied and score reviewed" : "Score marked as reviewed");
       load();
     } catch (err) {
       setError((err as ApiError).message);
@@ -123,8 +136,9 @@ export default function LeadDetailPage() {
   if (!data) return <div className="notice bad">{error || "Lead not found"}</div>;
 
   const { lead, contact, activities } = data;
-  const isHot = lead.score_grade === "hot";
-  const isCold = lead.score_grade === "cold";
+  const scoreReady = lead.ai_score_status === "completed" || lead.ai_score_status === "legacy";
+  const isHot = scoreReady && lead.score_grade === "hot";
+  const isCold = scoreReady && lead.score_grade === "cold";
 
   return (
     <div>
@@ -180,6 +194,17 @@ export default function LeadDetailPage() {
               </button>
             </div>
 
+            {lead.ai_score_status === "pending" && (
+              <p className="notice" role="status">A score is being prepared.</p>
+            )}
+            {lead.ai_score_status === "failed" && (
+              <p className="notice bad" role="alert">A score could not be prepared. Refresh the score to try again.</p>
+            )}
+            {lead.ai_score_status === "legacy" && (
+              <p className="notice" role="status">This score predates review tracking. Refresh it before relying on the recommendation.</p>
+            )}
+
+            {scoreReady && (
             <div style={{ display: "flex", gap: "1.5rem", alignItems: "center" }}>
               <div style={{ textAlign: "center", padding: "1rem 1.5rem", background: isHot ? "#ecfdf5" : isCold ? "#f1f5f9" : "#fffbeb", border: `1px solid ${isHot ? "#a7f3d0" : isCold ? "#cbd5e1" : "#fde68a"}`, borderRadius: "8px", minWidth: "140px" }}>
                 <span style={{ fontSize: "2.2rem", fontWeight: 800, color: isHot ? "#065f46" : isCold ? "#475569" : "#92400e" }}>
@@ -196,6 +221,12 @@ export default function LeadDetailPage() {
                 <p className="muted small" style={{ margin: 0, lineHeight: 1.5 }}>
                   {lead.score_rationale || "Scored based on company details, budget, and notes."}
                 </p>
+                {lead.suggested_stage && (
+                  <p className="small" style={{ margin: "0.55rem 0 0 0" }}>
+                    <strong>Suggested stage:</strong>{" "}
+                    {pipeline?.stages.find((stage) => stage.key === lead.suggested_stage)?.name ?? lead.suggested_stage}
+                  </p>
+                )}
                 {(() => {
                   const latestScore = activities.find(
                     (a) => a.summary.startsWith("AI Lead Scored:") && a.detail?.includes("Next Step:")
@@ -207,8 +238,34 @@ export default function LeadDetailPage() {
                     </p>
                   ) : null;
                 })()}
+                {lead.ai_score_status === "completed" && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.8rem" }}>
+                    {!lead.score_reviewed_at && (
+                      <button
+                        className="secondary small"
+                        disabled={busy}
+                        onClick={() => handleReviewScore(false)}
+                      >
+                        Mark score reviewed
+                      </button>
+                    )}
+                    {lead.suggested_stage && lead.suggested_stage !== lead.stage && (
+                      <button
+                        className="secondary small"
+                        disabled={busy}
+                        onClick={() => handleReviewScore(true)}
+                      >
+                        Apply suggested stage
+                      </button>
+                    )}
+                  </div>
+                )}
+                {lead.score_reviewed_at && (
+                  <p className="small muted" style={{ margin: "0.6rem 0 0 0" }}>Reviewed by a staff member.</p>
+                )}
               </div>
             </div>
+            )}
           </div>
 
           {/* Activity Timeline */}

@@ -49,6 +49,8 @@ docker compose up --build               # site and admin on http://localhost:808
 ```
 
 The backend container runs `alembic upgrade head` on start.
+For deployments outside Docker, run `cd backend && alembic upgrade head` before starting the backend. The application does not create or patch production tables at startup.
+PostgreSQL is the supported deployment database; SQLite remains available for isolated tests.
 
 ## Tests
 

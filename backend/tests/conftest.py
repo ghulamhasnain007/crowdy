@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Config
 from app.container import Adapters
-from app.db import make_engine, make_session_factory
+from app.db import Base, make_engine, make_session_factory
 from app.main import create_app
 from app.modules.ai.adapters.fake import FakeAIEngine
 from app.modules.documents.adapters.local import LocalStorage
@@ -94,7 +94,6 @@ class CRMEnv:
 def env(tmp_path):
     cfg = Config(
         database_url="sqlite://",
-        auto_create_tables=True,
         scheduler_enabled=False,
         notify_retry_delays="0,0,0",
         admin_email="admin@example.com",
@@ -104,6 +103,7 @@ def env(tmp_path):
         jwt_secret="test-secret-that-is-long-enough-for-hs256",
     )
     engine = make_engine(cfg.database_url)
+    Base.metadata.create_all(engine)
     sf = make_session_factory(engine)
     email, whatsapp, ai = Recorder(), Recorder(), FakeAIEngine()
     adapters = Adapters(LocalStorage(cfg.storage_dir), ai, email, whatsapp)

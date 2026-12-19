@@ -22,8 +22,8 @@ def test_submit_query_and_ai_triage(env):
     assert len(items) == 1
     query_id = items[0]["id"]
 
-    # Run AI triage background task
-    env.workflow.process_query_triage(query_id)
+    # Process the persisted confirmation and triage jobs.
+    env.workflow.process_pending_jobs()
 
     # Verify AI triage updated priority and sentiment
     detail_res = env.client.get(f"/api/admin/queries/{query_id}", headers=env.auth)
@@ -46,6 +46,7 @@ def test_submit_query_and_ai_triage(env):
     )
     assert reply_res.status_code == 200
     assert reply_res.json()["sender_type"] == "agent"
+    env.workflow.process_pending_jobs()
 
     # Verify query is now open and email was sent
     updated_q = env.client.get(f"/api/admin/queries/{query_id}", headers=env.auth).json()["query"]
@@ -76,8 +77,8 @@ def test_submit_lead_ai_score_and_convert(env):
     assert len(items) == 1
     lead_id = items[0]["id"]
 
-    # Trigger AI lead scoring
-    env.workflow.process_lead_scoring(lead_id)
+    # Process the persisted confirmation and scoring jobs.
+    env.workflow.process_pending_jobs()
 
     # Check scored lead
     detail_res = env.client.get(f"/api/admin/leads/{lead_id}", headers=env.auth)

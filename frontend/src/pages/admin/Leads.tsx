@@ -95,11 +95,21 @@ export default function Leads() {
   }
 
   const scoreBadge = (lead: LeadItem) => {
+    if (lead.ai_score_status === "pending") {
+      return <span className="pill neutral">Score pending</span>;
+    }
+    if (lead.ai_score_status === "failed") {
+      return <span className="pill bad">Score unavailable</span>;
+    }
+    if (lead.ai_score_status === "legacy") {
+      return <span className="pill warn">Existing score needs review</span>;
+    }
     const isHot = lead.score_grade === "hot";
     const isCold = lead.score_grade === "cold";
     return (
       <span className={`pill ${isHot ? "grade-a" : isCold ? "grade-c" : "grade-b"}`}>
-        {isHot ? "Grade A" : isCold ? "Grade C" : "Grade B"} &middot; {lead.ai_score}/100
+        {isHot ? "Hot" : isCold ? "Cold" : "Warm"} &middot; {lead.ai_score}/100
+        {!lead.score_reviewed_at && " · Review"}
       </span>
     );
   };
@@ -156,7 +166,9 @@ export default function Leads() {
         />
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
           {GRADE_FILTERS.map((g) => {
-            const count = g.key ? leads.filter((l) => l.score_grade === g.key).length : leads.length;
+            const count = g.key
+              ? leads.filter((l) => l.ai_score_status === "completed" && l.score_grade === g.key).length
+              : leads.length;
             return (
               <button
                 key={g.key}

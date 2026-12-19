@@ -1,10 +1,9 @@
-import time
 import uuid
-from typing import Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.errors import NotFound
 from app.modules.notifications import templates
 from app.modules.notifications.models import Notification
 from app.modules.notifications.ports import EmailSender, WhatsAppSender
@@ -18,11 +17,10 @@ class NotificationsService:
         session: Session,
         email: EmailSender,
         whatsapp: WhatsAppSender,
-        retry_delays: tuple[float, ...] = (1, 3, 9),
     ):
-        self.session, self.email, self.whatsapp, self.retry_delays = session, email, whatsapp, retry_delays
+        self.session, self.email, self.whatsapp = session, email, whatsapp
 
-    def send_query_confirmation(
+    def queue_query_confirmation(
         self,
         query_id: uuid.UUID,
         ticket_number: str,
@@ -31,18 +29,18 @@ class NotificationsService:
         company_name: str,
         email: str,
         phone: str,
-    ) -> None:
+    ) -> uuid.UUID | None:
         subj, body = templates.query_confirmation_email(ticket_number, subject, customer_name, company_name)
-        if email:
-            self._deliver(
-                query_id=query_id,
-                channel=Channel.EMAIL,
-                kind=NotificationKind.QUERY_CONFIRMATION,
-                recipient=email,
-                send=lambda: self.email.send(email, subj, body),
-            )
+        return self._queue(
+            query_id=query_id,
+            channel=Channel.EMAIL,
+            kind=NotificationKind.QUERY_CONFIRMATION,
+            recipient=email,
+            subject=subj,
+            body=body,
+        )
 
-    def send_query_reply(
+    def queue_query_reply(
         self,
         query_id: uuid.UUID,
         ticket_number: str,
@@ -52,18 +50,18 @@ class NotificationsService:
         company_name: str,
         email: str,
         phone: str,
-    ) -> None:
+    ) -> uuid.UUID | None:
         subj, body = templates.query_reply_email(ticket_number, subject, customer_name, reply_body, company_name)
-        if email:
-            self._deliver(
-                query_id=query_id,
-                channel=Channel.EMAIL,
-                kind=NotificationKind.QUERY_REPLY,
-                recipient=email,
-                send=lambda: self.email.send(email, subj, body),
-            )
+        return self._queue(
+            query_id=query_id,
+            channel=Channel.EMAIL,
+            kind=NotificationKind.QUERY_REPLY,
+            recipient=email,
+            subject=subj,
+            body=body,
+        )
 
-    def send_lead_confirmation(
+    def queue_lead_confirmation(
         self,
         lead_id: uuid.UUID,
         lead_number: str,
@@ -72,16 +70,16 @@ class NotificationsService:
         company_name: str,
         email: str,
         phone: str,
-    ) -> None:
+    ) -> uuid.UUID | None:
         subj, body = templates.lead_confirmation_email(lead_number, title, customer_name, company_name)
-        if email:
-            self._deliver(
-                lead_id=lead_id,
-                channel=Channel.EMAIL,
-                kind=NotificationKind.LEAD_RECEIVED,
-                recipient=email,
-                send=lambda: self.email.send(email, subj, body),
-            )
+        return self._queue(
+            lead_id=lead_id,
+            channel=Channel.EMAIL,
+            kind=NotificationKind.LEAD_RECEIVED,
+            recipient=email,
+            subject=subj,
+            body=body,
+        )
 
     def list_for_query(self, query_id: uuid.UUID) -> list[dict]:
         rows = self.session.scalars(
@@ -134,40 +132,66 @@ class NotificationsService:
             for n in rows
         ]
 
-    def _deliver(
+    def _queue(
         self,
+        *,
         channel: Channel,
         kind: NotificationKind,
         recipient: str,
-        send: Callable[[], str],
+        subject: str,
+        body: str,
         query_id: uuid.UUID | None = None,
         lead_id: uuid.UUID | None = None,
-        deal_id: uuid.UUID | None = None,
-    ) -> None:
+    ) -> uuid.UUID | None:
         note = Notification(
             query_id=query_id,
             lead_id=lead_id,
-            deal_id=deal_id,
             channel=channel,
             kind=kind,
             recipient=recipient or "",
+            status=NotificationStatus.QUEUED if recipient else NotificationStatus.SKIPPED,
+            payload={"subject": subject, "body": body} if recipient else None,
+            error_text=None if recipient else "No recipient configured",
         )
         self.session.add(note)
         if not recipient:
-            note.status, note.error_text = NotificationStatus.SKIPPED, "No recipient configured"
             self.session.flush()
+            return None
+        self.session.flush()
+        return note.id
+
+    def deliver(self, notification_id: uuid.UUID) -> None:
+        note = self.session.get(Notification, notification_id)
+        if not note:
+            raise NotFound("Notification not found")
+        if note.status != NotificationStatus.QUEUED:
             return
-        last_error = ""
-        attempts = len(self.retry_delays) + 1
-        for attempt in range(attempts):
-            try:
-                note.provider_message_id = (send() or "")[:128]
-                note.status, note.sent_at, note.error_text = NotificationStatus.SENT, utcnow(), None
-                break
-            except Exception as exc:
-                last_error = f"{type(exc).__name__}: {exc}"[:500]
-                if attempt < attempts - 1:
-                    time.sleep(self.retry_delays[attempt])
+        if not note.payload:
+            raise ValueError("Queued notification has no message payload")
+
+        if note.channel == Channel.EMAIL:
+            message_id = self.email.send(
+                note.recipient,
+                note.payload["subject"],
+                note.payload["body"],
+            )
+        elif note.channel == Channel.WHATSAPP:
+            message_id = self.whatsapp.send(note.recipient, note.payload["body"])
         else:
-            note.status, note.error_text = NotificationStatus.FAILED, last_error
+            raise ValueError(f"Unsupported notification channel: {note.channel}")
+
+        note.provider_message_id = (message_id or "")[:128]
+        note.status = NotificationStatus.SENT
+        note.sent_at = utcnow()
+        note.error_text = None
+        self.session.flush()
+
+    def mark_failed(self, notification_id: uuid.UUID, error: str) -> None:
+        note = self.session.get(Notification, notification_id)
+        if not note:
+            raise NotFound("Notification not found")
+        if note.status != NotificationStatus.QUEUED:
+            return
+        note.status = NotificationStatus.FAILED
+        note.error_text = error[:500]
         self.session.flush()

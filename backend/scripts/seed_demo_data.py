@@ -264,6 +264,7 @@ def seed():
                 score=ld["ai_score"],
                 score_grade=ld["score_grade"],
                 rationale=ld["score_rationale"],
+                suggested_stage=ld["stage"],
             )
             sv.leads.update_stage(lead.id, ld["stage"])
             lead_map[ld["title"]] = lead.id
