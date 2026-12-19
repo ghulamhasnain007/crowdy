@@ -144,6 +144,31 @@ class PipelinesService:
             )
         ) is not None
 
+    def first_stage_key(self, pipeline_id: uuid.UUID | str) -> str:
+        stage = self.session.scalar(
+            select(PipelineStage)
+            .where(PipelineStage.pipeline_id == to_uuid(pipeline_id))
+            .order_by(PipelineStage.position, PipelineStage.id)
+        )
+        if not stage:
+            raise ValidationFailed("Pipeline has no stages configured")
+        return stage.key
+
+    def stage_labels_map(self, pipeline_id: uuid.UUID | str) -> dict[str, str]:
+        rows = self.session.scalars(
+            select(PipelineStage).where(PipelineStage.pipeline_id == to_uuid(pipeline_id))
+        ).all()
+        return {row.key: row.name for row in rows}
+
+    def delete_pipeline(self, pipeline_id: uuid.UUID | str) -> None:
+        pipeline = self.session.get(Pipeline, to_uuid(pipeline_id))
+        if not pipeline:
+            raise NotFound("Pipeline not found")
+        if pipeline.is_default:
+            raise ValidationFailed("The default pipeline cannot be deleted")
+        self.session.delete(pipeline)
+        self.session.flush()
+
     @staticmethod
     def _validate_type(entity_type: str) -> None:
         if entity_type not in DEFAULT_STAGES:

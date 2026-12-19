@@ -287,6 +287,7 @@ export interface PipelineItem {
   name: string;
   is_default: boolean;
   stages: PipelineStageItem[];
+  stage_counts?: Record<string, number>;
   created_at: string;
   updated_at: string;
 }

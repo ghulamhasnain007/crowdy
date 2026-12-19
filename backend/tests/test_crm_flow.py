@@ -199,6 +199,31 @@ def test_custom_lead_and_deal_pipelines(env):
     assert moved_deal.json()["stage"] == "signed"
     assert moved_deal.json()["pipeline_id"] == custom_deal["id"]
 
+    # Verify lead remained in its custom pipeline after conversion
+    reloaded_lead = env.client.get(f"/api/admin/leads/{lead['id']}", headers=env.auth).json()["lead"]
+    assert reloaded_lead["pipeline_id"] == custom_lead["id"]
+
+    # Verify stage_counts are returned for pipelines
+    lead_pipelines = env.client.get("/api/admin/pipelines?entity_type=lead", headers=env.auth).json()["items"]
+    assert len(lead_pipelines) == 2
+    refreshed_custom_lead = next(p for p in lead_pipelines if p["id"] == custom_lead["id"])
+    assert refreshed_custom_lead["stage_counts"]["review"] == 1
+
+    # Verify default pipeline and non-empty custom pipeline cannot be deleted
+    del_default = env.client.delete(f"/api/admin/pipelines/{default_lead['id']}", headers=env.auth)
+    assert del_default.status_code == 422
+    del_in_use = env.client.delete(f"/api/admin/pipelines/{custom_lead['id']}", headers=env.auth)
+    assert del_in_use.status_code == 422
+
+    # Move lead back to default pipeline, then delete empty custom pipeline
+    env.client.patch(
+        f"/api/admin/leads/{lead['id']}/stage",
+        headers=env.auth,
+        json={"stage": "new", "pipeline_id": default_lead["id"]},
+    )
+    del_empty = env.client.delete(f"/api/admin/pipelines/{custom_lead['id']}", headers=env.auth)
+    assert del_empty.status_code == 204
+
 
 def test_customer_360_view(env):
     # Submit both query and lead for same email

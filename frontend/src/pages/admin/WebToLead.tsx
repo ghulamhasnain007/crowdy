@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api";
 import { CheckIcon, CopyIcon } from "../../components/Icons";
+import { dateTime } from "../../format";
 import type { CampaignItem, WebFormItem } from "../../types";
 
 const DEFAULT_FIELDS = {
@@ -25,6 +26,9 @@ function slugify(value: string): string {
 
 export default function WebToLead() {
   const [forms, setForms] = useState<WebFormItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<"list" | "edit">("list");
+  const [search, setSearch] = useState("");
   const [selectedFormId, setSelectedFormId] = useState<string | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
   const [activeTab, setActiveTab] = useState<"iframe" | "widget" | "html" | "preview">("iframe");
@@ -67,12 +71,15 @@ export default function WebToLead() {
     setUtmMedium(f.utm_medium || "");
     setUtmCampaign(f.utm_campaign || "");
     setIncludeStyles(f.include_styles);
+    setActiveTab("iframe");
+    setNotice(null);
+    setView("edit");
   };
 
-  const resetForNewForm = () => {
+  const openNewForm = () => {
     setSelectedFormId(null);
-    setName("New Website Form");
-    setSlug(`form-${Math.floor(100 + Math.random() * 900)}`);
+    setName("");
+    setSlug("");
     setHeading("Connect with Our Team");
     setSubmitLabel("Submit Inquiry");
     setSuccessMessage("Thanks! Your inquiry has been received and our team will reach out shortly.");
@@ -85,7 +92,9 @@ export default function WebToLead() {
     setUtmMedium("web");
     setUtmCampaign("");
     setIncludeStyles(true);
+    setActiveTab("iframe");
     setNotice(null);
+    setView("edit");
   };
 
   const refreshForms = async (preferId?: string) => {
@@ -95,21 +104,38 @@ export default function WebToLead() {
       if (preferId) {
         const match = res.items.find((x) => x.id === preferId);
         if (match) loadIntoEditor(match);
-      } else if (res.items.length > 0 && !selectedFormId) {
-        loadIntoEditor(res.items[0]);
       }
     } catch {
-      // ignore initial load error
+      setNotice({ kind: "bad", text: "Could not load website forms." });
+    } finally {
+      setLoading(false);
     }
   };
 
   useEffect(() => {
-    refreshForms();
+    void refreshForms();
     api
       .campaigns()
       .then((res) => setCampaigns(res.items))
       .catch(() => undefined);
   }, []);
+
+  const campaignNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of campaigns) map.set(c.id, c.name);
+    return map;
+  }, [campaigns]);
+
+  const filteredForms = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return forms;
+    return forms.filter(
+      (f) =>
+        f.name.toLowerCase().includes(q) ||
+        f.slug.toLowerCase().includes(q) ||
+        (f.lead_source || "").toLowerCase().includes(q)
+    );
+  }, [forms, search]);
 
   const handleSaveForm = async () => {
     setSaving(true);
@@ -134,12 +160,12 @@ export default function WebToLead() {
     try {
       if (selectedFormId) {
         const updated = await api.updateForm(selectedFormId, payload);
-        setNotice({ kind: "ok", text: `Saved changes to "${updated.name}".` });
         await refreshForms(updated.id);
+        setNotice({ kind: "ok", text: `Saved changes to "${updated.name}".` });
       } else {
         const created = await api.createForm(payload);
-        setNotice({ kind: "ok", text: `Created form "${created.name}".` });
         await refreshForms(created.id);
+        setNotice({ kind: "ok", text: `Created form "${created.name}". Copy its link or embed code below.` });
       }
     } catch (err: any) {
       setNotice({ kind: "bad", text: err?.message || "Could not save form." });
@@ -149,11 +175,15 @@ export default function WebToLead() {
   };
 
   const handleDeleteForm = async (formItem: WebFormItem) => {
+    if (!window.confirm(`Delete form "${formItem.name}"? Any embed using /embed/forms/${formItem.slug} will stop accepting submissions.`)) {
+      return;
+    }
     try {
       await api.deleteForm(formItem.id);
       setNotice({ kind: "ok", text: `Deleted form "${formItem.name}".` });
       if (selectedFormId === formItem.id) {
-        resetForNewForm();
+        setSelectedFormId(null);
+        setView("list");
       }
       await refreshForms();
     } catch (err: any) {
@@ -179,7 +209,7 @@ export default function WebToLead() {
   };
 
   const generateIframeCode = () =>
-    `<iframe\n  src="${origin}/embed/forms/${cleanSlug}"\n  style="width: 100%; max-width: 560px; min-height: 580px; border: 0;"\n  title="${name}"\n></iframe>`;
+    `<iframe\n  src="${origin}/embed/forms/${cleanSlug}"\n  style="width: 100%; max-width: 560px; min-height: 580px; border: 0;"\n  title="${name || "Website Form"}"\n></iframe>`;
 
   const generateWidgetCode = () =>
     `<!-- Place where the form should appear -->\n<div data-leadcrm-form="${cleanSlug}" data-leadcrm-origin="${origin}"></div>\n<script src="${origin}/api/public/embed.js" async></script>`;
@@ -327,21 +357,202 @@ export default function WebToLead() {
     setTimeout(() => setCopied(false), 2500);
   };
 
-  return (
-    <div>
-      {/* Header */}
-      <div className="page-head" style={{ marginBottom: "1.25rem" }}>
-        <div>
-          <h1>Website Forms</h1>
-          <p className="muted">
-            Create and manage multiple embeddable lead forms for your organization. Each form tracks its own submissions and campaign source.
-          </p>
-        </div>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          <button className="secondary" onClick={resetForNewForm}>
+  // =========================================================================
+  // LIST VIEW: Table of All Saved Forms
+  // =========================================================================
+  if (view === "list") {
+    return (
+      <div>
+        <div className="page-head" style={{ marginBottom: "1.25rem" }}>
+          <div>
+            <h1>Website Forms</h1>
+            <p className="muted">
+              Create and manage multiple lead-capture forms. Each form has its own shareable link, embed code, and submission count.
+            </p>
+          </div>
+          <button type="button" className="primary" onClick={openNewForm}>
             + New Form
           </button>
-          <button className="primary" onClick={handleSaveForm} disabled={saving}>
+        </div>
+
+        {notice && (
+          <div className={`notice ${notice.kind}`} role={notice.kind === "bad" ? "alert" : "status"} style={{ marginBottom: "1rem" }}>
+            {notice.text}
+          </div>
+        )}
+
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "1rem", marginBottom: "1rem", flexWrap: "wrap" }}>
+          <input
+            type="search"
+            aria-label="Search forms"
+            placeholder="Search forms by name, slug, or source..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: "320px", maxWidth: "100%" }}
+          />
+          <span className="small muted">
+            {filteredForms.length} {filteredForms.length === 1 ? "form" : "forms"}
+          </span>
+        </div>
+
+        {loading ? (
+          <p className="muted">Loading forms...</p>
+        ) : forms.length === 0 ? (
+          <div className="panel" style={{ padding: "2rem", textAlign: "center" }}>
+            <h2 style={{ fontSize: "1.1rem", marginBottom: "0.4rem" }}>No website forms yet</h2>
+            <p className="muted" style={{ marginBottom: "1rem" }}>
+              Create your first form to get a shareable link and embed code for your website.
+            </p>
+            <button type="button" className="primary" onClick={openNewForm}>
+              Create First Form
+            </button>
+          </div>
+        ) : filteredForms.length === 0 ? (
+          <div className="panel" style={{ padding: "1.5rem" }}>
+            <p className="muted" style={{ margin: 0 }}>No forms match your search.</p>
+          </div>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="table" style={{ width: "100%", background: "#fff", border: "1px solid #e2e8f0", borderRadius: "8px" }}>
+              <thead>
+                <tr>
+                  <th>Form Name</th>
+                  <th>Hosted Link</th>
+                  <th>Source / Campaign</th>
+                  <th>Submissions</th>
+                  <th>Status</th>
+                  <th>Updated</th>
+                  <th style={{ textAlign: "right" }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredForms.map((f) => {
+                  const linkedCampaign = f.campaign_id ? campaignNameById.get(f.campaign_id) : null;
+                  return (
+                    <tr key={f.id}>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => loadIntoEditor(f)}
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            padding: 0,
+                            color: "#0f172a",
+                            fontWeight: 600,
+                            cursor: "pointer",
+                            textAlign: "left",
+                          }}
+                        >
+                          {f.name}
+                        </button>
+                      </td>
+                      <td>
+                        <a
+                          className="small"
+                          href={formUrl(f.slug)}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{ fontFamily: "ui-monospace, Consolas, monospace" }}
+                        >
+                          /embed/forms/{f.slug}
+                        </a>
+                      </td>
+                      <td>
+                        <div>{f.lead_source || "Website Form"}</div>
+                        {linkedCampaign && <div className="small muted">{linkedCampaign}</div>}
+                      </td>
+                      <td style={{ fontWeight: 600 }}>{f.submission_count}</td>
+                      <td>
+                        <span className={`pill ${f.is_active ? "ok" : "neutral"}`}>
+                          {f.is_active ? "Active" : "Paused"}
+                        </span>
+                      </td>
+                      <td className="small muted">{dateTime(f.updated_at)}</td>
+                      <td>
+                        <div style={{ display: "flex", gap: "0.4rem", justifyContent: "flex-end", flexWrap: "nowrap" }}>
+                          <a
+                            className="btn secondary small"
+                            href={formUrl(f.slug)}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ textDecoration: "none", whiteSpace: "nowrap" }}
+                          >
+                            Open
+                          </a>
+                          <button
+                            type="button"
+                            className="secondary small"
+                            onClick={() => void copyFormLink(f)}
+                            style={{ whiteSpace: "nowrap" }}
+                          >
+                            {copiedFormId === f.id ? "Copied" : "Copy link"}
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary small"
+                            onClick={() => loadIntoEditor(f)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="secondary small"
+                            onClick={() => void handleDeleteForm(f)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // EDIT / CREATE VIEW: Form Settings + Embed Codes / Preview
+  // =========================================================================
+  return (
+    <div>
+      <div className="page-head" style={{ marginBottom: "1.25rem" }}>
+        <div>
+          <button
+            type="button"
+            className="secondary small"
+            onClick={() => {
+              setView("list");
+              setNotice(null);
+            }}
+            style={{ marginBottom: "0.5rem" }}
+          >
+            &larr; Back to Forms
+          </button>
+          <h1>{selectedFormId ? name || "Edit Form" : "New Website Form"}</h1>
+          <p className="muted">
+            {selectedFormId
+              ? "Update form settings, copy the hosted link, or grab embed code for your website."
+              : "Configure your new form and click Create Form to generate its link and embed codes."}
+          </p>
+        </div>
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+          {selectedFormId && (
+            <a
+              className="btn secondary"
+              href={formUrl(cleanSlug)}
+              target="_blank"
+              rel="noreferrer"
+              style={{ textDecoration: "none" }}
+            >
+              Open link
+            </a>
+          )}
+          <button type="button" className="primary" onClick={handleSaveForm} disabled={saving}>
             {saving ? "Saving..." : selectedFormId ? "Save Changes" : "Create Form"}
           </button>
         </div>
@@ -353,93 +564,6 @@ export default function WebToLead() {
         </div>
       )}
 
-      {/* Saved Forms Strip */}
-      <div className="panel" style={{ padding: "1rem", marginBottom: "1.25rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.65rem" }}>
-          <strong style={{ fontSize: "0.92rem" }}>Saved Website Forms ({forms.length})</strong>
-          <span className="small muted">Open or copy a form link, or select a form to edit its embed code</span>
-        </div>
-        {forms.length === 0 ? (
-          <p className="small muted" style={{ margin: 0 }}>
-            No saved forms yet. Configure the form below and click <strong>Create Form</strong> to save your first form.
-          </p>
-        ) : (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
-            {forms.map((f) => {
-              const selected = f.id === selectedFormId;
-              return (
-                <div
-                  key={f.id}
-                  onClick={() => loadIntoEditor(f)}
-                  style={{
-                    cursor: "pointer",
-                    padding: "0.55rem 0.85rem",
-                    borderRadius: "8px",
-                    border: selected ? "1.5px solid #0f766e" : "1px solid #e2e8f0",
-                    background: selected ? "#f0fdfa" : "#ffffff",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "0.65rem",
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{f.name}</div>
-                    <div className="small muted">
-                      <code>/embed/forms/{f.slug}</code> &middot; {f.submission_count} submissions
-                    </div>
-                    <a
-                      className="small"
-                      href={formUrl(f.slug)}
-                      target="_blank"
-                      rel="noreferrer"
-                      onClick={(event) => event.stopPropagation()}
-                      style={{ display: "block", overflowWrap: "anywhere", maxWidth: "280px" }}
-                    >
-                      {formUrl(f.slug)}
-                    </a>
-                  </div>
-                  <a
-                    className="secondary small"
-                    href={formUrl(f.slug)}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(event) => event.stopPropagation()}
-                    style={{ textDecoration: "none", whiteSpace: "nowrap" }}
-                  >
-                    Open link
-                  </a>
-                  <button
-                    type="button"
-                    className="secondary small"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void copyFormLink(f);
-                    }}
-                  >
-                    {copiedFormId === f.id ? "Copied" : "Copy link"}
-                  </button>
-                  <span className={`pill ${f.is_active ? "ok" : "neutral"}`}>
-                    {f.is_active ? "Active" : "Paused"}
-                  </span>
-                  <button
-                    type="button"
-                    className="secondary small"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeleteForm(f);
-                    }}
-                    title="Delete form"
-                  >
-                    Delete
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Main Grid: Form Configurator on Left, Embed Code / Preview on Right */}
       <div style={{ display: "grid", gridTemplateColumns: "380px 1fr", gap: "1.75rem", alignItems: "start" }}>
         <div className="panel" style={{ padding: "1.25rem" }}>
           <h2 style={{ fontSize: "1.05rem", marginBottom: "1rem" }}>Form Settings</h2>
@@ -465,7 +589,7 @@ export default function WebToLead() {
               onChange={(e) => setSlug(slugify(e.target.value))}
               placeholder="request-demo"
             />
-            <span className="hint">Used in the embed URL: /embed/forms/{cleanSlug}</span>
+            <span className="hint">Used in the hosted link: /embed/forms/{cleanSlug}</span>
           </div>
 
           <div className="field">
@@ -495,7 +619,6 @@ export default function WebToLead() {
             </label>
           </div>
 
-          {/* Fields Selector */}
           <div style={{ marginBottom: "1.25rem" }}>
             <span style={{ fontSize: "0.85rem", fontWeight: 700, display: "block", marginBottom: "0.5rem", color: "#334155" }}>
               Fields to Include:
@@ -586,29 +709,32 @@ export default function WebToLead() {
           </div>
         </div>
 
-        {/* Right Column: Embed Modes & Preview */}
         <div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem", flexWrap: "wrap", gap: "0.5rem" }}>
             <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
               <button
+                type="button"
                 className={activeTab === "iframe" ? "primary small" : "secondary small"}
                 onClick={() => setActiveTab("iframe")}
               >
                 iFrame Embed
               </button>
               <button
+                type="button"
                 className={activeTab === "widget" ? "primary small" : "secondary small"}
                 onClick={() => setActiveTab("widget")}
               >
                 JS Widget
               </button>
               <button
+                type="button"
                 className={activeTab === "html" ? "primary small" : "secondary small"}
                 onClick={() => setActiveTab("html")}
               >
                 Raw HTML
               </button>
               <button
+                type="button"
                 className={activeTab === "preview" ? "primary small" : "secondary small"}
                 onClick={() => setActiveTab("preview")}
               >
@@ -616,7 +742,12 @@ export default function WebToLead() {
               </button>
             </div>
             {activeTab !== "preview" && (
-              <button className="primary small" onClick={copyToClipboard} style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+              <button
+                type="button"
+                className="primary small"
+                onClick={copyToClipboard}
+                style={{ display: "flex", alignItems: "center", gap: "6px" }}
+              >
                 {copied ? (
                   <>
                     <CheckIcon size={14} />

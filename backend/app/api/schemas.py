@@ -242,6 +242,7 @@ class PipelineOut(BaseModel):
     name: str
     is_default: bool
     stages: list[PipelineStageOut]
+    stage_counts: dict[str, int] = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 

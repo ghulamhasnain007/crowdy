@@ -32,7 +32,7 @@ class DealView:
     updated_at: datetime
 
     @classmethod
-    def from_model(cls, deal: Deal) -> "DealView":
+    def from_model(cls, deal: Deal, stage_label: str | None = None) -> "DealView":
         return cls(
             id=deal.id,
             contact_id=deal.contact_id,
@@ -41,7 +41,7 @@ class DealView:
             assigned_agent_id=deal.assigned_agent_id,
             title=deal.title,
             stage=deal.stage,
-            stage_label=label(DEAL_STAGE_LABELS, deal.stage, "Discovery"),
+            stage_label=stage_label or label(DEAL_STAGE_LABELS, deal.stage, "Discovery"),
             pipeline_id=deal.pipeline_id,
             amount=deal.amount,
             currency=deal.currency,
@@ -62,6 +62,7 @@ class DealsService:
         contact_id: uuid.UUID | str,
         title: str,
         pipeline_id: uuid.UUID | str,
+        initial_stage: str = DealStage.DISCOVERY,
         lead_id: uuid.UUID | str | None = None,
         campaign_id: uuid.UUID | str | None = None,
         amount: Decimal | None = None,
@@ -76,7 +77,7 @@ class DealsService:
             campaign_id=to_uuid(campaign_id),
             assigned_agent_id=to_uuid(assigned_agent_id),
             title=title.strip(),
-            stage=DealStage.DISCOVERY,
+            stage=initial_stage,
             pipeline_id=to_uuid(pipeline_id),
             amount=amount,
             currency=currency,
@@ -138,6 +139,13 @@ class DealsService:
     def stages_in_use(self, pipeline_id: uuid.UUID | str) -> set[str]:
         rows = self.session.scalars(select(Deal.stage).where(Deal.pipeline_id == to_uuid(pipeline_id))).all()
         return set(rows)
+
+    def count_by_stage(self, pipeline_id: uuid.UUID | str) -> dict[str, int]:
+        rows = self.session.scalars(select(Deal.stage).where(Deal.pipeline_id == to_uuid(pipeline_id))).all()
+        counts: dict[str, int] = {}
+        for stage in rows:
+            counts[stage] = counts.get(stage, 0) + 1
+        return counts
 
     def update(self, deal_id: uuid.UUID | str, **kwargs) -> DealView:
         row = self.session.get(Deal, to_uuid(deal_id))

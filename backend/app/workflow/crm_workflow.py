@@ -265,11 +265,13 @@ class CRMWorkflow:
                 if c:
                     resolved_cid = c.id
 
+            default_lead_pipeline = sv.pipelines.default_pipeline("lead")
             lead = sv.leads.create_lead(
                 contact_id=contact.id,
                 title=title,
                 source=source,
-                pipeline_id=sv.pipelines.default_pipeline("lead").id,
+                pipeline_id=default_lead_pipeline.id,
+                initial_stage=sv.pipelines.first_stage_key(default_lead_pipeline.id),
                 campaign_id=resolved_cid,
                 form_id=form_id,
                 utm_source=utm_source,
@@ -380,23 +382,27 @@ class CRMWorkflow:
             lead = sv.leads.get(lead_id)
             contact = sv.contacts.get(lead.contact_id)
 
+            default_deal_pipeline = sv.pipelines.default_pipeline("deal")
             deal = sv.deals.create_deal(
                 contact_id=contact.id,
                 lead_id=lead.id,
                 campaign_id=lead.campaign_id,
                 title=deal_title,
-                pipeline_id=sv.pipelines.default_pipeline("deal").id,
+                pipeline_id=default_deal_pipeline.id,
+                initial_stage=sv.pipelines.first_stage_key(default_deal_pipeline.id),
                 amount=amount or lead.estimated_value,
                 currency=currency or lead.currency,
                 assigned_agent_id=agent_id,
             )
-            default_lead_pipeline = sv.pipelines.default_pipeline("lead")
-            sv.leads.update_stage(
-                lead_id,
-                LeadStage.WON,
-                agent_id=agent_id,
-                pipeline_id=default_lead_pipeline.id,
-            )
+            if sv.pipelines.stage_exists(lead.pipeline_id, LeadStage.WON):
+                sv.leads.update_stage(
+                    lead_id,
+                    LeadStage.WON,
+                    agent_id=agent_id,
+                    pipeline_id=lead.pipeline_id,
+                )
+            else:
+                sv.leads.assign_agent(lead_id, agent_id)
 
             if lead.campaign_id:
                 sv.marketing.record_attribution(
@@ -463,6 +469,22 @@ class CRMWorkflow:
             updated = sv.pipelines.update_pipeline(pipeline_id, name, stages)
             sv.commit()
             return updated
+
+    def delete_pipeline(self, pipeline_id: uuid.UUID) -> None:
+        with self.session_factory() as session:
+            sv = self._services(session)
+            pipeline = sv.pipelines.get(pipeline_id)
+            if pipeline.is_default:
+                raise ValidationFailed("The default pipeline cannot be deleted")
+            in_use = (
+                sv.leads.stages_in_use(pipeline_id)
+                if pipeline.entity_type == "lead"
+                else sv.deals.stages_in_use(pipeline_id)
+            )
+            if in_use:
+                raise ValidationFailed("Move records out of this pipeline before deleting it")
+            sv.pipelines.delete_pipeline(pipeline_id)
+            sv.commit()
 
     def update_deal_stage(
         self,

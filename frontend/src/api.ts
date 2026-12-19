@@ -182,6 +182,7 @@ export const api = {
   }) => request<PipelineItem>("/admin/pipelines", json("POST", data)),
   updatePipeline: (id: string, data: { name: string; stages: { key: string; name: string }[] }) =>
     request<PipelineItem>(`/admin/pipelines/${id}`, json("PATCH", data)),
+  deletePipeline: (id: string) => request<void>(`/admin/pipelines/${id}`, { method: "DELETE" }),
 
   // Activities
   createActivity: (data: {

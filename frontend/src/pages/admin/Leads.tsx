@@ -24,18 +24,24 @@ export default function Leads() {
   const [notice, setNotice] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const selectedPipeline = pipelines.find((pipeline) => pipeline.id === selectedPipelineId);
 
-  useEffect(() => {
+  const loadPipelines = () =>
     api.pipelines("lead")
       .then((res) => {
         setPipelines(res.items);
-        const defaultPipeline = res.items.find((pipeline) => pipeline.is_default) ?? res.items[0];
-        if (defaultPipeline) setSelectedPipelineId(defaultPipeline.id);
-        else setLoading(false);
+        setSelectedPipelineId((current) => {
+          if (current && res.items.some((pipeline) => pipeline.id === current)) return current;
+          const defaultPipeline = res.items.find((pipeline) => pipeline.is_default) ?? res.items[0];
+          if (!defaultPipeline) setLoading(false);
+          return defaultPipeline?.id ?? "";
+        });
       })
       .catch((error) => {
         setNotice({ kind: "bad", text: error instanceof Error ? error.message : "Could not load pipelines." });
         setLoading(false);
       });
+
+  useEffect(() => {
+    void loadPipelines();
   }, []);
 
   useEffect(() => {
@@ -61,6 +67,7 @@ export default function Leads() {
       await api.updateLeadStage(leadId, stage, pipelineId);
       setNotice(null);
       loadLeads();
+      void loadPipelines();
     } catch (error) {
       setNotice({ kind: "bad", text: error instanceof Error ? error.message : "Could not move lead." });
     }
@@ -76,6 +83,15 @@ export default function Leads() {
     setPipelines((current) => current.some((item) => item.id === pipeline.id)
       ? current.map((item) => item.id === pipeline.id ? pipeline : item)
       : [...current, pipeline]);
+  }
+
+  function handlePipelineDeleted(pipelineId: string) {
+    setPipelines((current) => {
+      const next = current.filter((item) => item.id !== pipelineId);
+      const fallback = next.find((item) => item.is_default) ?? next[0];
+      setSelectedPipelineId(fallback?.id ?? "");
+      return next;
+    });
   }
 
   const scoreBadge = (lead: LeadItem) => {
@@ -121,6 +137,7 @@ export default function Leads() {
         selectedId={selectedPipelineId}
         onSelect={setSelectedPipelineId}
         onChanged={updatePipeline}
+        onDeleted={handlePipelineDeleted}
       />
       {notice && (
         <div className={`notice ${notice.kind}`} role={notice.kind === "bad" ? "alert" : "status"} style={{ marginBottom: "1rem" }}>

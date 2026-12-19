@@ -36,13 +36,23 @@ def create_app(config: Config | None = None, adapters: Adapters | None = None, s
             inspector = inspect(bind)
             if inspector.has_table("leads"):
                 cols = {c["name"] for c in inspector.get_columns("leads")}
-                if "form_id" not in cols:
-                    with bind.begin() as conn:
+                with bind.begin() as conn:
+                    if "form_id" not in cols:
                         conn.execute(text("ALTER TABLE leads ADD COLUMN form_id UUID"))
                         conn.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_form_id ON leads (form_id)"))
+                    if "pipeline_id" not in cols:
+                        conn.execute(text("ALTER TABLE leads ADD COLUMN pipeline_id UUID"))
+                        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_pipeline_id ON leads (pipeline_id)"))
+            if inspector.has_table("deals"):
+                cols = {c["name"] for c in inspector.get_columns("deals")}
+                if "pipeline_id" not in cols:
+                    with bind.begin() as conn:
+                        conn.execute(text("ALTER TABLE deals ADD COLUMN pipeline_id UUID"))
+                        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_deals_pipeline_id ON deals (pipeline_id)"))
         with session_factory() as session:
             sv = Services(session, adapters, cfg)
             sv.settings.seed_defaults()
+            sv.pipelines.ensure_defaults()
             sv.auth.ensure_admin(cfg.admin_email, cfg.admin_password)
             sv.commit()
         scheduler = None

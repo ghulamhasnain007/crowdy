@@ -47,7 +47,7 @@ class LeadView:
     updated_at: datetime
 
     @classmethod
-    def from_model(cls, lead: Lead) -> "LeadView":
+    def from_model(cls, lead: Lead, stage_label: str | None = None) -> "LeadView":
         return cls(
             id=lead.id,
             lead_number=lead.lead_number,
@@ -56,7 +56,7 @@ class LeadView:
             title=lead.title,
             source=lead.source,
             stage=lead.stage,
-            stage_label=label(LEAD_STAGE_LABELS, lead.stage, "New Prospect"),
+            stage_label=stage_label or label(LEAD_STAGE_LABELS, lead.stage, "New Prospect"),
             pipeline_id=lead.pipeline_id,
             campaign_id=lead.campaign_id,
             form_id=lead.form_id,
@@ -89,6 +89,7 @@ class LeadsService:
         contact_id: uuid.UUID,
         title: str,
         pipeline_id: uuid.UUID | str,
+        initial_stage: str = LeadStage.NEW,
         source: str = "web_form",
         campaign_id: uuid.UUID | str | None = None,
         form_id: uuid.UUID | str | None = None,
@@ -109,7 +110,7 @@ class LeadsService:
             contact_id=contact_id,
             title=title.strip(),
             source=source,
-            stage=LeadStage.NEW,
+            stage=initial_stage,
             pipeline_id=to_uuid(pipeline_id),
             campaign_id=to_uuid(campaign_id) if campaign_id else None,
             form_id=to_uuid(form_id) if form_id else None,
@@ -184,6 +185,13 @@ class LeadsService:
     def stages_in_use(self, pipeline_id: uuid.UUID | str) -> set[str]:
         rows = self.session.scalars(select(Lead.stage).where(Lead.pipeline_id == to_uuid(pipeline_id))).all()
         return set(rows)
+
+    def count_by_stage(self, pipeline_id: uuid.UUID | str) -> dict[str, int]:
+        rows = self.session.scalars(select(Lead.stage).where(Lead.pipeline_id == to_uuid(pipeline_id))).all()
+        counts: dict[str, int] = {}
+        for stage in rows:
+            counts[stage] = counts.get(stage, 0) + 1
+        return counts
 
     def record_ai_score(
         self,

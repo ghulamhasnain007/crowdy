@@ -12,18 +12,24 @@ export default function Deals() {
   const [notice, setNotice] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
   const selectedPipeline = pipelines.find((pipeline) => pipeline.id === selectedPipelineId);
 
-  useEffect(() => {
+  const loadPipelines = () =>
     api.pipelines("deal")
       .then((res) => {
         setPipelines(res.items);
-        const defaultPipeline = res.items.find((pipeline) => pipeline.is_default) ?? res.items[0];
-        if (defaultPipeline) setSelectedPipelineId(defaultPipeline.id);
-        else setLoading(false);
+        setSelectedPipelineId((current) => {
+          if (current && res.items.some((pipeline) => pipeline.id === current)) return current;
+          const defaultPipeline = res.items.find((pipeline) => pipeline.is_default) ?? res.items[0];
+          if (!defaultPipeline) setLoading(false);
+          return defaultPipeline?.id ?? "";
+        });
       })
       .catch((error) => {
         setNotice({ kind: "bad", text: error instanceof Error ? error.message : "Could not load pipelines." });
         setLoading(false);
       });
+
+  useEffect(() => {
+    void loadPipelines();
   }, []);
 
   const load = () => {
@@ -44,6 +50,7 @@ export default function Deals() {
       await api.updateDealStage(dealId, stage, pipelineId);
       setNotice(null);
       load();
+      void loadPipelines();
     } catch (error) {
       setNotice({ kind: "bad", text: error instanceof Error ? error.message : "Could not move deal." });
     }
@@ -55,6 +62,15 @@ export default function Deals() {
       : [...current, pipeline]);
   }
 
+  function handlePipelineDeleted(pipelineId: string) {
+    setPipelines((current) => {
+      const next = current.filter((item) => item.id !== pipelineId);
+      const fallback = next.find((item) => item.is_default) ?? next[0];
+      setSelectedPipelineId(fallback?.id ?? "");
+      return next;
+    });
+  }
+
   const totalWon = deals.filter((deal) => deal.stage === "won").reduce((acc, deal) => acc + (deal.amount || 0), 0);
   const totalPipeline = deals.filter((deal) => deal.stage !== "won" && deal.stage !== "lost").reduce((acc, deal) => acc + (deal.amount || 0), 0);
 
@@ -62,8 +78,8 @@ export default function Deals() {
     <div>
       <div className="page-head" style={{ marginBottom: "1.5rem" }}>
         <div>
-          <h1 style={{ fontSize: "1.8rem" }}>Deals &amp; Revenue Pipeline</h1>
-          <p className="muted">Track sales opportunities from discovery to closed revenue</p>
+          <h1 style={{ fontSize: "1.8rem" }}>Deals</h1>
+          <p className="muted">Track opportunities across your pipeline stages</p>
         </div>
         <div style={{ display: "flex", gap: "1.5rem", textAlign: "right" }}>
           <div>
@@ -83,6 +99,7 @@ export default function Deals() {
         selectedId={selectedPipelineId}
         onSelect={setSelectedPipelineId}
         onChanged={updatePipeline}
+        onDeleted={handlePipelineDeleted}
       />
       {notice && (
         <div className={`notice ${notice.kind}`} role={notice.kind === "bad" ? "alert" : "status"} style={{ marginBottom: "1rem" }}>

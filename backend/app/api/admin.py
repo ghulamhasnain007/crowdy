@@ -387,10 +387,12 @@ def create_deal(
     user: UserView = Depends(current_user),
     sv: Services = Depends(get_services),
 ):
+    default_deal_pipeline = sv.pipelines.default_pipeline("deal")
     deal = sv.deals.create_deal(
         contact_id=body.contact_id,
         title=body.title,
-        pipeline_id=sv.pipelines.default_pipeline("deal").id,
+        pipeline_id=default_deal_pipeline.id,
+        initial_stage=sv.pipelines.first_stage_key(default_deal_pipeline.id),
         lead_id=body.lead_id,
         amount=body.amount,
         currency=body.currency,
@@ -422,7 +424,16 @@ def list_pipelines(
 ):
     pipelines = sv.pipelines.list_pipelines(entity_type)
     sv.commit()
-    return {"items": [PipelineOut.model_validate(item) for item in pipelines]}
+    items = []
+    for item in pipelines:
+        counts = (
+            sv.leads.count_by_stage(item.id)
+            if entity_type == "lead"
+            else sv.deals.count_by_stage(item.id)
+        )
+        out = PipelineOut.model_validate(item).model_copy(update={"stage_counts": counts})
+        items.append(out)
+    return {"items": items}
 
 
 @router.post("/admin/pipelines", status_code=201)
@@ -446,6 +457,7 @@ def update_pipeline(
     body: PipelineUpdateIn,
     request: Request,
     _: UserView = Depends(current_user),
+    sv: Services = Depends(get_services),
 ):
     workflow: CRMWorkflow = request.app.state.workflow
     pipeline = workflow.update_pipeline(
@@ -453,7 +465,22 @@ def update_pipeline(
         body.name,
         [stage.model_dump() for stage in body.stages],
     )
-    return PipelineOut.model_validate(pipeline)
+    counts = (
+        sv.leads.count_by_stage(pipeline.id)
+        if pipeline.entity_type == "lead"
+        else sv.deals.count_by_stage(pipeline.id)
+    )
+    return PipelineOut.model_validate(pipeline).model_copy(update={"stage_counts": counts})
+
+
+@router.delete("/admin/pipelines/{pipeline_id}", status_code=204)
+def delete_pipeline(
+    pipeline_id: uuid.UUID,
+    request: Request,
+    _: UserView = Depends(current_user),
+):
+    workflow: CRMWorkflow = request.app.state.workflow
+    workflow.delete_pipeline(pipeline_id)
 
 
 # ---------------------------------------------------------------------------
