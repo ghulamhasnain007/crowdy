@@ -327,11 +327,11 @@ export default function Login({ initialTab = "signin" }: LoginProps) {
             </div>
 
             <h3 className="auth-showcase-title">
-              Automate inbound lead triage, inquiries, and customer 360 data.
+              Keep leads, customer questions, and contacts in one workspace.
             </h3>
 
             <p className="auth-showcase-desc">
-              Connect marketing campaigns to revenue recognition with sub-second AI lead scoring, SLA routing, and one-click Web-to-Lead integration.
+              Connect your marketing campaigns to closed deals with clear AI lead scores, response time goals, and simple website forms.
             </p>
 
             {/* Visual CRM Preview Card */}
@@ -353,16 +353,16 @@ export default function Login({ initialTab = "signin" }: LoginProps) {
                 <div className="auth-metric-item">
                   <div className="auth-metric-left">
                     <span className="auth-metric-name">Apex Innovations</span>
-                    <span className="auth-metric-sub">Web-to-Lead Direct Submission</span>
+                    <span className="auth-metric-sub">Website Form Submission</span>
                   </div>
-                  <span className="pill grade-b">Grade B (76%)</span>
+                  <span className="pill grade-b">Warm</span>
                 </div>
                 <div className="auth-metric-item">
                   <div className="auth-metric-left">
                     <span className="auth-metric-name">Beacon Retail Labs</span>
-                    <span className="auth-metric-sub">Inquiry SLA: &lt; 2h Remaining</span>
+                    <span className="auth-metric-sub">Support inquiry awaiting reply</span>
                   </div>
-                  <span className="pill grade-c">Urgent SLA</span>
+                  <span className="pill grade-c">Urgent</span>
                 </div>
               </div>
             </div>
@@ -370,15 +370,15 @@ export default function Login({ initialTab = "signin" }: LoginProps) {
             <div className="auth-checklist">
               <div className="auth-check-item">
                 <span className="auth-check-icon"><CheckIcon size={12} /></span>
-                <span>Sales, Service, and Marketing clouds unified in one single platform</span>
+                <span>Sales, support, and marketing together in one workspace</span>
               </div>
               <div className="auth-check-item">
                 <span className="auth-check-icon"><CheckIcon size={12} /></span>
-                <span>Instant embeddable Web-to-Lead HTML generation</span>
+                <span>Shareable website forms with built-in spam protection</span>
               </div>
               <div className="auth-check-item">
                 <span className="auth-check-icon"><CheckIcon size={12} /></span>
-                <span>Automated AI lead grading with customer sentiment tracking</span>
+                <span>AI lead scoring with customer tone tracking</span>
               </div>
             </div>
           </div>

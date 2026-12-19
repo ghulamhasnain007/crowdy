@@ -20,8 +20,9 @@ This guide defines the architecture boundaries, AI integration conventions, and 
 - **Prompts & Grounding**: Prompts live in `backend/app/modules/ai/prompts.py`. Support triage and reply drafting inject `settings.knowledge_base` from the `settings` table.
 - **Active AI Workflows**:
   1. `process_query_triage`: Background task on `POST /api/public/queries` — sets category, priority, customer tone, summary, and an initial reply draft.
-  2. `generate_ai_draft`: On-demand via `POST /api/admin/queries/{id}/ai-draft` — drafts a reply from the conversation thread and knowledge base.
-  3. `process_lead_scoring`: Background task on `POST /api/public/leads` and `POST /api/webhooks/form`, plus manual refresh via `POST /api/admin/leads/{id}/score`.
+  2. `generate_ai_draft`: On-demand via `POST /api/admin/queries/{query_id}/ai-draft` — drafts a reply from the conversation thread and knowledge base.
+  3. `summarize_query_thread`: On-demand via `POST /api/admin/queries/{query_id}/summarize` — summarizes a query conversation thread into 3 bullet points.
+  4. `process_lead_scoring`: Background task on `POST /api/public/leads`, `POST /api/public/web-to-lead`, and `POST /api/public/forms/{slug}/submit`, plus manual refresh via `POST /api/admin/leads/{lead_id}/rescore`.
 
 ## 3. UX & Copy Guardrails
 

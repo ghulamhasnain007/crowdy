@@ -131,6 +131,7 @@ export const api = {
   updateQueryPriority: (id: string, priority: string) =>
     request<QueryItem>(`/admin/queries/${id}/priority`, json("PATCH", { priority })),
   aiDraft: (id: string) => request<{ draft: string }>(`/admin/queries/${id}/ai-draft`, json("POST", {})),
+  summarizeQuery: (id: string) => request<{ summary: string }>(`/admin/queries/${id}/summarize`, json("POST", {})),
 
   // Leads
   leads: (params: { stage?: string; pipeline_id?: string; score_grade?: string; q?: string; limit?: number }) => {

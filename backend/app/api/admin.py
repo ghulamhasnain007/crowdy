@@ -212,6 +212,17 @@ def generate_ai_draft(
     return {"draft": draft}
 
 
+@router.post("/admin/queries/{query_id}/summarize")
+def summarize_query(
+    query_id: uuid.UUID,
+    request: Request,
+    _: UserView = Depends(current_user),
+):
+    workflow: CRMWorkflow = request.app.state.workflow
+    summary = workflow.summarize_query_thread(query_id)
+    return {"summary": summary}
+
+
 # ---------------------------------------------------------------------------
 # Leads
 # ---------------------------------------------------------------------------

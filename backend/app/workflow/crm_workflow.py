@@ -217,6 +217,17 @@ class CRMWorkflow:
                 customer_name=contact.full_name,
             )
 
+    def summarize_query_thread(self, query_id: uuid.UUID) -> str:
+        with self.session_factory() as session:
+            sv = self._services(session)
+            sv.queries.get(query_id)
+            messages = sv.queries.list_messages(query_id)
+            thread = [
+                {"sender_type": m.sender_type, "body": m.body}
+                for m in messages
+            ]
+            return sv.ai.summarize_thread(messages=thread)
+
     # =========================================================================
     # Leads & Opportunities Workflow
     # =========================================================================

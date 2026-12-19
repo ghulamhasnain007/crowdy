@@ -70,7 +70,6 @@ export default function PublicHeader() {
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
             <span style={{ fontWeight: 800, fontSize: "1.15rem", letterSpacing: "-0.02em" }}>LeadCRM</span>
-            <span className="brand-badge hide-on-mobile">Enterprise</span>
           </div>
         </Link>
 
@@ -94,14 +93,14 @@ export default function PublicHeader() {
             />
           </button>
 
-          <a href="/#web-to-lead-demo" className="nav-link-text">
-            Lead Capture
+          <a href="/#contact-support" className="nav-link-text">
+            Contact Support
           </a>
           <a href="/#case-tracker" className="nav-link-text">
             Track Ticket
           </a>
           <a href="/#security" className="nav-link-text">
-            Security & Trust
+            Security
           </a>
 
           {/* Auth Actions */}
@@ -147,7 +146,7 @@ export default function PublicHeader() {
                 className="pub-mobile-accordion-trigger"
                 onClick={() => setMobileFeaturesOpen(!mobileFeaturesOpen)}
               >
-                <span>Features & Cloud Modules</span>
+                <span>Features</span>
                 <ChevronDownIcon size={15} className={`dropdown-chevron ${mobileFeaturesOpen ? "rotate" : ""}`} />
               </button>
 
@@ -190,8 +189,8 @@ export default function PublicHeader() {
                     <a href="/#case-tracker" className="pub-mobile-subitem" onClick={() => setMobileMenuOpen(false)}>
                       <div className="mega-menu-icon service"><CheckIcon size={15} /></div>
                       <div>
-                        <div className="pub-mobile-subitem-title">Public Case Tracker</div>
-                        <div className="pub-mobile-subitem-desc">Self-service ticket check</div>
+                        <div className="pub-mobile-subitem-title">Ticket Tracker</div>
+                        <div className="pub-mobile-subitem-desc">Check inquiry status</div>
                       </div>
                     </a>
                   </div>
@@ -217,14 +216,14 @@ export default function PublicHeader() {
               )}
             </div>
 
-            <a href="/#web-to-lead-demo" className="pub-mobile-link" onClick={() => setMobileMenuOpen(false)}>
-              Lead Capture Demo
+            <a href="/#contact-support" className="pub-mobile-link" onClick={() => setMobileMenuOpen(false)}>
+              Contact Support
             </a>
             <a href="/#case-tracker" className="pub-mobile-link" onClick={() => setMobileMenuOpen(false)}>
               Track Support Ticket
             </a>
             <a href="/#security" className="pub-mobile-link" onClick={() => setMobileMenuOpen(false)}>
-              Security & Trust
+              Security
             </a>
           </div>
 
@@ -334,8 +333,8 @@ export default function PublicHeader() {
                     <CheckIcon size={18} />
                   </div>
                   <div className="mega-menu-content">
-                    <div className="mega-menu-title">Public Case Tracker</div>
-                    <div className="mega-menu-desc">Instant ticket status lookup for your clients</div>
+                    <div className="mega-menu-title">Ticket Tracker</div>
+                    <div className="mega-menu-desc">Instant ticket status lookup for your customers</div>
                   </div>
                 </a>
               </div>

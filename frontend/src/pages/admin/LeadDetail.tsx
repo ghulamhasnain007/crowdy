@@ -196,6 +196,17 @@ export default function LeadDetailPage() {
                 <p className="muted small" style={{ margin: 0, lineHeight: 1.5 }}>
                   {lead.score_rationale || "Scored based on company details, budget, and notes."}
                 </p>
+                {(() => {
+                  const latestScore = activities.find(
+                    (a) => a.summary.startsWith("AI Lead Scored:") && a.detail?.includes("Next Step:")
+                  );
+                  const nextStep = latestScore?.detail?.split("Next Step:")[1]?.trim();
+                  return nextStep ? (
+                    <p className="small" style={{ margin: "0.55rem 0 0 0", color: "#0f766e", lineHeight: 1.45 }}>
+                      <strong>Suggested Next Step:</strong> {nextStep}
+                    </p>
+                  ) : null;
+                })()}
               </div>
             </div>
           </div>

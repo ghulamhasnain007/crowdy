@@ -24,6 +24,8 @@ export default function Inbox() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [aiDraftLoading, setAiDraftLoading] = useState(false);
+  const [threadSummary, setThreadSummary] = useState<string | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(false);
 
   // Load queries list
   useEffect(() => {
@@ -47,6 +49,7 @@ export default function Inbox() {
     }
     setLoadingDetail(true);
     setError("");
+    setThreadSummary(null);
     api.query(selectedId)
       .then((d) => {
         setDetail(d);
@@ -88,6 +91,20 @@ export default function Inbox() {
       setError((err as ApiError).message);
     } finally {
       setAiDraftLoading(false);
+    }
+  }
+
+  async function handleSummarizeThread() {
+    if (!selectedId) return;
+    setSummaryLoading(true);
+    setError("");
+    try {
+      const res = await api.summarizeQuery(selectedId);
+      setThreadSummary(res.summary);
+    } catch (err) {
+      setError((err as ApiError).message);
+    } finally {
+      setSummaryLoading(false);
     }
   }
 
@@ -227,14 +244,52 @@ export default function Inbox() {
               {/* AI Triage Banner */}
               {detail.query.ai_metadata && (
                 <div style={{ background: "#f0fdfa", border: "1px solid #ccfbf1", borderRadius: "6px", padding: "0.85rem 1rem", marginBottom: "1rem", fontSize: "0.9rem" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.75rem" }}>
                     <span style={{ fontWeight: 700, color: "#0f766e" }}>AI Summary</span>
-                    <span className="muted small">Tone: <strong style={{ textTransform: "capitalize" }}>{detail.query.sentiment || "neutral"}</strong></span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                      <span className="muted small">Tone: <strong style={{ textTransform: "capitalize" }}>{detail.query.sentiment || "neutral"}</strong></span>
+                      <button
+                        type="button"
+                        className="secondary small"
+                        onClick={handleSummarizeThread}
+                        disabled={summaryLoading}
+                      >
+                        {summaryLoading ? "Summarizing..." : "Summarize Thread"}
+                      </button>
+                    </div>
                   </div>
                   <p style={{ margin: "0.4rem 0" }}>{detail.query.ai_metadata.summary}</p>
                   {detail.query.ai_metadata.detected_intent && (
                     <span className="muted small">Topic: <strong>{detail.query.ai_metadata.detected_intent}</strong></span>
                   )}
+                  {threadSummary && (
+                    <div style={{ marginTop: "0.65rem", paddingTop: "0.65rem", borderTop: "1px solid #ccfbf1" }}>
+                      <span style={{ fontWeight: 700, color: "#0f766e", fontSize: "0.82rem", display: "block", marginBottom: "0.25rem" }}>
+                        Thread Summary
+                      </span>
+                      <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "0.88rem" }}>{threadSummary}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {!detail.query.ai_metadata && (
+                <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "0.75rem" }}>
+                  <button
+                    type="button"
+                    className="secondary small"
+                    onClick={handleSummarizeThread}
+                    disabled={summaryLoading}
+                  >
+                    {summaryLoading ? "Summarizing..." : "Summarize Thread"}
+                  </button>
+                </div>
+              )}
+
+              {!detail.query.ai_metadata && threadSummary && (
+                <div style={{ background: "#f0fdfa", border: "1px solid #ccfbf1", borderRadius: "6px", padding: "0.85rem 1rem", marginBottom: "1rem", fontSize: "0.9rem" }}>
+                  <span style={{ fontWeight: 700, color: "#0f766e", display: "block", marginBottom: "0.25rem" }}>Thread Summary</span>
+                  <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "0.88rem" }}>{threadSummary}</p>
                 </div>
               )}
 

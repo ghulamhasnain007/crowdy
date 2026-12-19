@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
+import PublicFooter from "../../components/PublicFooter";
 import PublicHeader from "../../components/PublicHeader";
 import {
   ArrowRightIcon,
@@ -92,8 +93,8 @@ export default function FeatureDetail() {
             <Link to="/admin/signup" className="btn secondary" style={{ padding: "0.75rem 1.6rem", fontSize: "0.95rem", textAlign: "center" }}>
               Start Free Trial
             </Link>
-            <Link to="/#web-to-lead-demo" className="btn secondary" style={{ padding: "0.75rem 1.6rem", fontSize: "0.95rem", textAlign: "center" }}>
-              Interactive Web-to-Lead Demo
+            <Link to="/#contact-support" className="btn secondary" style={{ padding: "0.75rem 1.6rem", fontSize: "0.95rem", textAlign: "center" }}>
+              Contact Support
             </Link>
           </div>
 
@@ -144,7 +145,7 @@ export default function FeatureDetail() {
                 <div style={{ width: "11px", height: "11px", borderRadius: "50%", background: "#10b981" }} />
               </div>
 
-              {/* URL Address Bar */}
+              {/* Title */}
               <div
                 className="hide-on-mobile"
                 style={{
@@ -158,18 +159,15 @@ export default function FeatureDetail() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  gap: "6px",
-                  fontFamily: "monospace",
                 }}
               >
-                <span style={{ color: "#5eead4", fontSize: "0.75rem" }}>https://</span>
-                <span>crm.leadcloud.io{feature.liveConsoleRoute}</span>
+                <span>LeadCRM &bull; {feature.title}</span>
               </div>
 
               {/* Status Badge */}
               <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
                 <span style={{ width: "7px", height: "7px", borderRadius: "50%", background: "#10b981", display: "inline-block" }} />
-                <span style={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 500 }}>Live Production Workspace</span>
+                <span style={{ fontSize: "0.75rem", color: "#94a3b8", fontWeight: 500 }}>Preview</span>
               </div>
             </div>
 
@@ -323,12 +321,12 @@ export default function FeatureDetail() {
           </div>
         </section>
 
-        {/* Enterprise Architecture Deep Dive Callout */}
+        {/* Highlights Callout */}
         <section style={{ background: "#0f172a", color: "#ffffff", borderRadius: "16px", padding: "3.5rem 2.5rem", marginBottom: "5rem", border: "1px solid rgba(255,255,255,0.08)" }}>
           <div style={{ maxWidth: "800px", margin: "0 auto" }}>
             <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "rgba(15, 118, 110, 0.4)", color: "#5eead4", border: "1px solid #0f766e", padding: "0.3rem 0.8rem", borderRadius: "9999px", fontSize: "0.8rem", fontWeight: 600, marginBottom: "1rem" }}>
               <ShieldIcon size={14} />
-              <span>Enterprise Reliability & Security</span>
+              <span>Built for Everyday Teams</span>
             </div>
 
             <h3 style={{ fontSize: "1.75rem", fontWeight: 800, margin: "0 0 0.75rem", color: "#f8fafc" }}>
@@ -406,7 +404,7 @@ export default function FeatureDetail() {
                       {rel.headline}
                     </p>
                     <span style={{ fontSize: "0.85rem", color: "#0f766e", fontWeight: 600, display: "flex", alignItems: "center", gap: "4px" }}>
-                      <span>Read Feature Spec</span>
+                      <span>Learn More</span>
                       <ArrowRightIcon size={13} />
                     </span>
                   </div>
@@ -431,7 +429,7 @@ export default function FeatureDetail() {
             Ready to Experience {feature.badge}?
           </h2>
           <p style={{ fontSize: "1.05rem", color: "#ccfbf1", maxWidth: "600px", margin: "0 auto 2rem", lineHeight: 1.6 }}>
-            Join forward-thinking enterprise revenue teams operating on autonomous pipeline management, AI qualification, and omnichannel customer resolution.
+            Manage your leads, customer inquiries, deals, and campaigns in one simple workspace.
           </p>
           <div style={{ display: "flex", gap: "1rem", justifyContent: "center", flexWrap: "wrap" }}>
             <Link
@@ -517,56 +515,7 @@ export default function FeatureDetail() {
         </div>
       )}
 
-      {/* Website Footer */}
-      <footer style={{ background: "#0b1120", color: "#64748b", padding: "4rem 2rem 3rem", borderTop: "1px solid #1e293b", fontSize: "0.85rem" }}>
-        <div style={{ maxWidth: "1200px", margin: "0 auto", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "2.5rem", marginBottom: "3rem" }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "0.75rem" }}>
-              <div className="crm-logo-box" style={{ width: "28px", height: "28px", fontSize: "0.85rem" }}>LC</div>
-              <span style={{ fontWeight: 800, color: "#e2e8f0", fontSize: "1.05rem" }}>LeadCRM</span>
-            </div>
-            <p style={{ color: "#94a3b8", lineHeight: 1.6, margin: "0 0 1rem" }}>
-              Unified, autonomous customer and revenue platform replacing disjointed legacy sales point solutions.
-            </p>
-            <span style={{ color: "#5eead4", fontWeight: 600 }}>Enterprise Lightning Release 2.6</span>
-          </div>
-
-          <div>
-            <h4 style={{ color: "#f1f5f9", fontSize: "0.9rem", fontWeight: 700, margin: "0 0 1rem" }}>Product Cloud Modules</h4>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-              <Link to="/features/sales-pipeline" style={{ color: "#94a3b8", textDecoration: "none" }}>Sales Cloud & Pipeline</Link>
-              <Link to="/features/service-cloud" style={{ color: "#94a3b8", textDecoration: "none" }}>Service Cloud & Inquiries</Link>
-              <Link to="/features/marketing-attribution" style={{ color: "#94a3b8", textDecoration: "none" }}>Marketing ROI Attribution</Link>
-              <Link to="/features/web-to-lead" style={{ color: "#94a3b8", textDecoration: "none" }}>Web-to-Lead Automation</Link>
-              <Link to="/features/deals-forecasting" style={{ color: "#94a3b8", textDecoration: "none" }}>Deals & Forecasting</Link>
-              <Link to="/features/customer-360" style={{ color: "#94a3b8", textDecoration: "none" }}>Customer 360 & Activity</Link>
-            </div>
-          </div>
-
-          <div>
-            <h4 style={{ color: "#f1f5f9", fontSize: "0.9rem", fontWeight: 700, margin: "0 0 1rem" }}>Interactive Tools</h4>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-              <Link to="/#web-to-lead-demo" style={{ color: "#94a3b8", textDecoration: "none" }}>Web-to-Lead Embed Demo</Link>
-              <Link to="/#case-tracker" style={{ color: "#94a3b8", textDecoration: "none" }}>Public Service Case Tracker</Link>
-              <Link to="/#security" style={{ color: "#94a3b8", textDecoration: "none" }}>Security & Reliability</Link>
-              <Link to="/admin" style={{ color: "#94a3b8", textDecoration: "none" }}>Staff CRM Workspace</Link>
-            </div>
-          </div>
-
-          <div>
-            <h4 style={{ color: "#f1f5f9", fontSize: "0.9rem", fontWeight: 700, margin: "0 0 1rem" }}>Get Started</h4>
-            <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-              <Link to="/admin/login" style={{ color: "#94a3b8", textDecoration: "none" }}>Sign In to Portal</Link>
-              <Link to="/admin/signup" style={{ color: "#5eead4", fontWeight: 600, textDecoration: "none" }}>Create Free Account &rarr;</Link>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ maxWidth: "1200px", margin: "0 auto", paddingTop: "1.5rem", borderTop: "1px solid #1e293b", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem", color: "#64748b" }}>
-          <span>&copy; {new Date().getFullYear()} LeadCRM Inc. All rights reserved.</span>
-          <span>Engineered for mission-critical revenue operations.</span>
-        </div>
-      </footer>
+      <PublicFooter />
     </div>
   );
 }
