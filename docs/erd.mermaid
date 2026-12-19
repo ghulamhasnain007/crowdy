@@ -1,0 +1,125 @@
+erDiagram
+  CONTACT ||--o{ QUERY : submits
+  CONTACT ||--o{ LEAD : initiates
+  CONTACT ||--o{ DEAL : participates
+  CONTACT ||--o{ ACTIVITY : logs
+  USER ||--o{ QUERY : assigned_to
+  USER ||--o{ LEAD : assigned_to
+  USER ||--o{ ACTIVITY : authors
+  QUERY ||--o{ QUERY_MESSAGE : contains
+  LEAD ||--o{ DEAL : converts_to
+
+  CONTACT {
+    uuid id PK
+    string first_name
+    string last_name
+    string email "lowercased, indexed"
+    string phone "indexed"
+    string company_name
+    string job_title
+    string status "active, lead, customer"
+    string source
+    boolean consent_given
+    datetime created_at
+    datetime updated_at
+  }
+  USER {
+    uuid id PK
+    string email UK
+    string password_hash
+    string role "admin or agent"
+    boolean is_active
+    datetime created_at
+  }
+  QUERY {
+    uuid id PK
+    string ticket_number UK "e.g. TCK-1001"
+    uuid contact_id FK
+    uuid assigned_agent_id FK "nullable"
+    string subject
+    string category "general, sales, pricing, technical, billing, complaint"
+    string priority "low, medium, high, urgent"
+    string status "new, open, pending, resolved, closed"
+    string channel "web_form, api, email, whatsapp"
+    string sentiment "positive, neutral, negative, urgent"
+    json ai_metadata "detected intent, keywords, confidence"
+    text ai_suggested_reply
+    datetime first_response_at
+    datetime resolved_at
+    datetime sla_due_at
+    datetime created_at
+    datetime updated_at
+  }
+  QUERY_MESSAGE {
+    uuid id PK
+    uuid query_id FK
+    uuid sender_user_id FK "nullable"
+    string sender_type "customer, agent, ai_system"
+    text body
+    string channel "web, email, whatsapp, internal_note"
+    boolean is_internal_note
+    datetime created_at
+  }
+  LEAD {
+    uuid id PK
+    string lead_number UK "e.g. LD-1002"
+    uuid contact_id FK
+    uuid assigned_agent_id FK "nullable"
+    string title
+    string source "web_form, api, referral"
+    string stage "new, contacted, qualified, proposal, won, lost"
+    int ai_score "0 to 100"
+    string score_grade "hot, warm, cold"
+    text score_rationale
+    decimal estimated_value
+    string currency
+    text notes
+    datetime next_follow_up_at
+    datetime created_at
+    datetime updated_at
+  }
+  DEAL {
+    uuid id PK
+    uuid contact_id FK
+    uuid lead_id FK "nullable"
+    uuid assigned_agent_id FK "nullable"
+    string title
+    string stage "discovery, proposal, negotiation, won, lost"
+    decimal amount
+    string currency
+    int probability "0 to 100"
+    datetime expected_close_date
+    datetime closed_at
+    datetime created_at
+    datetime updated_at
+  }
+  ACTIVITY {
+    uuid id PK
+    uuid contact_id FK
+    uuid lead_id FK "nullable"
+    uuid query_id FK "nullable"
+    uuid deal_id FK "nullable"
+    uuid author_user_id FK "nullable"
+    string type "note, call, email, meeting, task"
+    string summary
+    text detail
+    datetime due_at
+    boolean is_completed
+    datetime created_at
+  }
+  SETTING {
+    string key PK
+    string value
+    datetime updated_at
+  }
+  AUDIT_LOG {
+    uuid id PK
+    string event_type
+    uuid actor_user_id FK "nullable"
+    string email
+    datetime logged_at
+    string outcome
+    float duration_sec
+    string error_text
+    string detail
+  }

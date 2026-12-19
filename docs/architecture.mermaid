@@ -1,0 +1,53 @@
+flowchart TB
+  classDef person fill:#fbefd0,stroke:#7a4e00,color:#3d2800
+  classDef code fill:#e8efe9,stroke:#0b6b52,color:#0b3d2e
+  classDef ext fill:#eceae4,stroke:#6b6b60,color:#2b2b26
+
+  customer["Customer / Prospect<br/>React web portal & API"]:::person
+  agent["Staff / Sales / Support<br/>React CRM workspace"]:::person
+
+  subgraph app["FastAPI Modular Monolith"]
+    direction TB
+    subgraph api["API layer"]
+      pub["Public API<br/>queries, leads, status lookup"]:::code
+      adm["Admin API<br/>JWT login, RBAC: admin, agent"]:::code
+    end
+    wf["CRM Workflow<br/>orchestrates intake, AI triage, reply dispatch,<br/>lead scoring, deal conversion"]:::code
+    subgraph mods["Domain Modules - strict boundaries"]
+      direction LR
+      contacts["Contacts<br/>Customer 360"]:::code
+      queries["Queries<br/>tickets, messages"]:::code
+      leads["Leads<br/>pipeline, scoring"]:::code
+      deals["Deals<br/>revenue stages"]:::code
+      activities["Activities<br/>notes, calls, tasks"]:::code
+      ai["AI Engine<br/>triage, copilot, scorer"]:::code
+      settings["Settings<br/>knowledge base, SLAs"]:::code
+      notifications["Notifications<br/>email, WhatsApp"]:::code
+      audit["Audit<br/>telemetry log"]:::code
+      auth["Auth<br/>users, roles"]:::code
+    end
+  end
+
+  subgraph outside["Adapters behind Ports"]
+    pg[("PostgreSQL / SQLite")]:::ext
+    gem["Gemini Flash API<br/>JSON mode"]:::ext
+    msg["SMTP & Twilio WhatsApp"]:::ext
+  end
+
+  customer --> pub
+  agent --> adm
+  pub --> wf
+  adm --> wf
+  wf --> contacts
+  wf --> queries
+  wf --> leads
+  wf --> deals
+  wf --> activities
+  wf --> ai
+  wf --> settings
+  wf --> notifications
+  wf --> audit
+  adm --> auth
+  ai --> gem
+  notifications --> msg
+  mods --> pg

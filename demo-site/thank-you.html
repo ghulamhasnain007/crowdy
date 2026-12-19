@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Thank You — NovaStack Cloud</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="container site-header-inner">
+        <a href="./index.html" class="brand">
+          <span class="brand-mark">N</span>
+          <span>NovaStack Cloud</span>
+        </a>
+        <nav class="nav-links">
+          <a href="./index.html">Back to Home</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="thank-you-wrap">
+      <div class="thank-you-card">
+        <div class="check-circle">&#10003;</div>
+        <h1 style="font-size: 1.75rem; margin-bottom: 10px">Thanks! Your request is in.</h1>
+        <p class="lead-copy" style="font-size: 0.98rem; margin-bottom: 8px">
+          LeadCRM captured your submission, redirected back to this Thank-You page, and queued automatic lead scoring.
+        </p>
+
+        <div id="lead-number-pill" class="lead-pill" style="display: none"></div>
+
+        <div class="thank-you-actions">
+          <a href="./index.html" class="btn-secondary">Back to Demo Site</a>
+          <a id="view-crm-link" href="http://localhost:5173/admin/leads" target="_blank" rel="noreferrer" class="btn-primary">
+            View Lead in LeadCRM &rarr;
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <script>
+      (function () {
+        const params = new URLSearchParams(window.location.search);
+        const leadNumber = params.get("lead_number");
+        const pill = document.getElementById("lead-number-pill");
+        if (leadNumber && pill) {
+          pill.textContent = "Reference: " + leadNumber;
+          pill.style.display = "inline-block";
+        }
+
+        const savedBase = localStorage.getItem("leadcrm_demo_base_url") || "http://localhost:8000";
+        const adminLink = document.getElementById("view-crm-link");
+        if (adminLink) {
+          const adminOrigin = savedBase.includes(":8000") ? "http://localhost:5173" : savedBase.replace(/\/+$/, "");
+          adminLink.href = adminOrigin + "/admin/leads";
+        }
+      })();
+    </script>
+  </body>
+</html>

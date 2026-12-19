@@ -1,0 +1,9 @@
+from typing import Protocol
+
+
+class FileStorage(Protocol):
+    def save(self, relative_path: str, content: bytes) -> None: ...
+
+    def read(self, relative_path: str) -> bytes: ...
+
+    def delete(self, relative_path: str) -> None: ...

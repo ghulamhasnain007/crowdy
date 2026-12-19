@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NovaStack Cloud — Embedded LeadCRM Demo</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <!-- Presenter Demo Controls -->
+    <div class="demo-bar">
+      <div class="demo-bar-inner">
+        <div class="demo-bar-title">
+          <span class="demo-badge">Demo Host</span>
+          <span>External Website Embedding LeadCRM</span>
+        </div>
+        <div class="demo-bar-controls">
+          <label for="crm-base-url">CRM URL:</label>
+          <input
+            id="crm-base-url"
+            type="url"
+            value="http://localhost:8000"
+            placeholder="http://localhost:8000"
+          />
+          <button type="button" class="demo-btn" data-preset="http://localhost:8000">
+            :8000 (FastAPI)
+          </button>
+          <button type="button" class="demo-btn" data-preset="http://localhost:5173">
+            :5173 (Vite)
+          </button>
+          <button type="button" class="demo-btn" data-preset="http://localhost:8080">
+            :8080 (Docker)
+          </button>
+          <button type="button" class="demo-btn primary" id="fill-sample-btn">
+            Fill Sample Lead
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Third-Party Company Header -->
+    <header class="site-header">
+      <div class="container site-header-inner">
+        <a href="./index.html" class="brand">
+          <span class="brand-mark">N</span>
+          <span>NovaStack Cloud</span>
+        </a>
+        <nav class="nav-links">
+          <a href="#services">Services</a>
+          <a href="#consultation">Request Demo</a>
+          <a id="admin-leads-link" href="http://localhost:5173/admin/leads" target="_blank" rel="noreferrer">
+            Open LeadCRM Admin &rarr;
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Main Hero + Embedded LeadCRM Form -->
+    <main class="hero">
+      <div class="container hero-grid">
+        <section id="services">
+          <span class="eyebrow">Cloud &amp; Platform Engineering</span>
+          <h1>Modernize your infrastructure without slowing down product teams.</h1>
+          <p class="lead-copy">
+            NovaStack helps growing engineering organizations migrate legacy workloads, automate Kubernetes deployments, and cut cloud spend by up to 35%.
+          </p>
+
+          <div class="feature-list">
+            <div class="feature-item">
+              <div class="feature-icon">1</div>
+              <div>
+                <h3>Architecture &amp; Migration Roadmap</h3>
+                <p>Two-week discovery sprint with a prioritized rollout plan and cost forecast.</p>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">2</div>
+              <div>
+                <h3>Zero-Downtime CI/CD &amp; Observability</h3>
+                <p>Production-ready pipelines, tracing, and automated rollback guardrails.</p>
+              </div>
+            </div>
+            <div class="feature-item">
+              <div class="feature-icon">3</div>
+              <div>
+                <h3>Dedicated Solutions Architect</h3>
+                <p>Direct Slack and weekly pairing sessions with senior cloud engineers.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="trust-row">
+            <span>Trusted by 120+ engineering teams</span>
+            <span>&bull;</span>
+            <span>SOC 2 Type II ready</span>
+            <span>&bull;</span>
+            <span>Response within 1 business day</span>
+          </div>
+        </section>
+
+        <!-- Embedded LeadCRM Form Card -->
+        <section id="consultation" class="form-card">
+          <div class="form-card-head">
+            <div>
+              <h2>Book a Consultation</h2>
+              <p>Tell us about your team and goals. Powered by LeadCRM.</p>
+            </div>
+          </div>
+
+          <div class="mode-tabs" role="tablist">
+            <button type="button" class="mode-tab active" data-mode="builtin">
+              Raw HTML Form
+            </button>
+            <button type="button" class="mode-tab" data-mode="iframe">
+              iFrame by Slug
+            </button>
+            <button type="button" class="mode-tab" data-mode="custom">
+              Paste Embed Code
+            </button>
+          </div>
+
+          <!-- Built-in Embedded Web-to-Lead Form -->
+          <div id="builtin-mode">
+            <form id="lead-embed-form" action="http://localhost:8000/api/public/web-to-lead" method="POST">
+              <!-- Hidden LeadCRM Attribution & Redirect Parameters -->
+              <input type="hidden" id="retURL-input" name="retURL" value="" />
+              <input type="hidden" name="lead_source" value="Demo Website" />
+              <input type="hidden" name="utm_source" value="novastack_demo" />
+              <input type="hidden" name="utm_medium" value="website_embed" />
+              <input type="hidden" name="utm_campaign" value="cloud_consultation" />
+
+              <!-- Hidden Spam Protection -->
+              <input type="text" name="website" class="honeypot" tabindex="-1" autocomplete="off" />
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="first_name">First Name *</label>
+                  <input type="text" id="first_name" name="first_name" required placeholder="Jane" />
+                </div>
+                <div class="field">
+                  <label for="last_name">Last Name *</label>
+                  <input type="text" id="last_name" name="last_name" required placeholder="Doe" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="email">Work Email *</label>
+                  <input type="email" id="email" name="email" required placeholder="jane@company.com" />
+                </div>
+                <div class="field">
+                  <label for="phone">Phone Number</label>
+                  <input type="tel" id="phone" name="phone" placeholder="+1 (555) 234-5678" />
+                </div>
+              </div>
+
+              <div class="form-row">
+                <div class="field">
+                  <label for="company">Company Name</label>
+                  <input type="text" id="company" name="company" placeholder="Acme Corp" />
+                </div>
+                <div class="field">
+                  <label for="title">Job Title</label>
+                  <input type="text" id="title" name="title" placeholder="VP of Engineering" />
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="lead_title">Project / Inquiry Title</label>
+                <input
+                  type="text"
+                  id="lead_title"
+                  name="lead_title"
+                  placeholder="AWS Migration &amp; Kubernetes Rollout"
+                />
+              </div>
+
+              <div class="field">
+                <label for="estimated_value">Estimated Budget ($)</label>
+                <input type="number" id="estimated_value" name="estimated_value" min="0" placeholder="45000" />
+              </div>
+
+              <div class="field">
+                <label for="description">Requirements &amp; Timeline</label>
+                <textarea
+                  id="description"
+                  name="description"
+                  rows="3"
+                  placeholder="Share your team size, target timeline, and key goals..."
+                ></textarea>
+              </div>
+
+              <button type="submit" class="submit-btn">Request Consultation</button>
+            </form>
+
+            <p class="form-meta">
+              Submits to <code id="endpoint-preview">http://localhost:8000/api/public/web-to-lead</code>
+            </p>
+          </div>
+
+          <!-- iFrame Embed by Saved Form Slug -->
+          <div id="iframe-mode" style="display: none">
+            <div class="field">
+              <label for="embed-slug-input">Saved LeadCRM Form Slug</label>
+              <div style="display: flex; gap: 8px">
+                <input
+                  type="text"
+                  id="embed-slug-input"
+                  value="demo-request"
+                  placeholder="e.g., demo-request or partner-inquiry"
+                />
+                <button type="button" class="demo-btn primary" id="load-iframe-btn" style="white-space: nowrap; padding: 0 14px">
+                  Load Form
+                </button>
+              </div>
+            </div>
+            <div id="iframe-mount" style="margin-top: 12px"></div>
+          </div>
+
+          <!-- Paste & Test Custom HTML Snippet from /admin/web-to-lead -->
+          <div id="custom-mode" class="custom-embed-box" style="display: none">
+            <p class="lead-copy" style="font-size: 0.85rem; margin-bottom: 10px">
+              Copy an HTML snippet from <strong>LeadCRM &rarr; Website Form Builder</strong> (<code>/admin/web-to-lead</code>) and paste it below to test it live on this external site.
+            </p>
+            <textarea
+              id="custom-html-input"
+              placeholder="Paste your LeadCRM HTML embed code here..."
+            ></textarea>
+            <button type="button" class="submit-btn" id="render-custom-btn">
+              Render Embedded Form
+            </button>
+            <div id="custom-embed-render" class="custom-embed-render" style="display: none"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        NovaStack Cloud (Demo External Website) &mdash; Built to demonstrate LeadCRM Web-to-Lead embedding.
+      </div>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
