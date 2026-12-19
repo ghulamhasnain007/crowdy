@@ -1,4 +1,6 @@
 .venv
+venv
+.fastapicloud
 node_modules
 dist
 __pycache__
